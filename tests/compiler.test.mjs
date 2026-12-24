@@ -6,11 +6,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { interpret, Mistake } from '../web/interpret.mjs';
+import { check, interpret, Mistake } from '../web/interpret.mjs';
 import { run } from '../web/run.mjs';
-import { randomProgram } from './random.mjs';
+import { damaged, randomProgram } from './random.mjs';
 
 const CC = process.env.CC ?? 'gcc';
+const SEED = Number(process.env.SEED ?? 1);
+const PROGRAMS = Number(process.env.PROGRAMS ?? 60);
 const here = (name) => new URL(name, import.meta.url);
 const read = (name) => readFileSync(here(name), 'latin1');
 const bytes = (text) => Buffer.from(text, 'latin1');
@@ -51,13 +53,31 @@ test('every part of the language', () => {
 });
 
 test('random programs', () => {
-    const [from, count] = [Number(process.env.SEED ?? 1), Number(process.env.PROGRAMS ?? 60)];
-    for (let seed = from; seed < from + count; seed++) {
+    for (let seed = SEED; seed < SEED + PROGRAMS; seed++) {
         const program = randomProgram(seed);
         const expected = native(program);
         assert.deepEqual(text(run(compile(program))), expected, `heirloom, seed ${seed}`);
         assert.deepEqual(text(interpret(program)), expected, `the interpreter, seed ${seed}`);
     }
+});
+
+test('broken programs: both accept the same ones, and those are C', () => {
+    let accepted = 0;
+    for (let seed = SEED; seed < SEED + PROGRAMS * 5; seed++) {
+        const program = damaged(read(seed % 2 ? 'everything.c' : '../programs/backwards.c'), seed);
+        const { output, status } = text(run(clean, bytes(program)));
+        if (status) {
+            assert.match(output, /^line \d+: .*\n$/, `seed ${seed}`);
+            assert.throws(() => check(program), Mistake, `seed ${seed}: heirloom says ${output}`);
+            continue;
+        }
+        accepted++;
+        assert.doesNotThrow(() => check(program), `seed ${seed}`);
+        assert(WebAssembly.validate(bytes(output)), `seed ${seed}`);
+        const { status: wrong, stderr } = spawnSync(CC, [...'-x c -std=c11 -fsyntax-only -pedantic-errors -funsigned-char -fno-builtin -w -'.split(' ')], { input: bytes(program) });
+        assert.equal(wrong, 0, `seed ${seed}: ${stderr}`);
+    }
+    assert(accepted > PROGRAMS / 4, `only ${accepted} were accepted`);
 });
 
 const main = (body) => `int f(int a, char *b) { return a; }\nvoid nothing(void) { }\nint x;\nint *p;\nchar *s;\nint main(void)\n{\n    ${body}\n    return 0;\n}\n`;
@@ -77,6 +97,7 @@ const WRONG = {
     'an index into a number': main('x = x[1];'),
     'too few values': main('f(1);'),
     'too many values': main('f(1, s, 2);'),
+    'a comma too many': main('f(1, s, );'),
     'a value of the wrong type': main('f(s, s);'),
     'the value of nothing': main('x = nothing();'),
     'break without a loop': main('break;'),
@@ -91,6 +112,10 @@ const WRONG = {
     'a strange character': main('x = 1 $ 2;'),
     'a number with letters': main('x = 12ab;'),
     'a void variable': main('void v;'),
+    'a variable twice': main('int a; int a;'),
+    'a parameter twice': 'int f(int a, int a) { return a; }\nint main(void) { return 0; }\n',
+    'a variable with the name of a parameter': 'int f(int a) { int a; return a; }\nint main(void) { return 0; }\n',
+    'a variable where a statement should be': main('if (x) int a = 1;'),
     'two of the same name': 'int a;\nchar a;\nint main(void) { return 0; }\n',
     'two of the same function': 'int main(void) { return 0; }\nint main(void) { return 0; }\n',
     'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',

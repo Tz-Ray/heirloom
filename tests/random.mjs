@@ -1,4 +1,4 @@
-// Makes random programs. They avoid what C leaves open: the order of side effects, shifts by too much, division by zero.
+// Makes random programs, and breaks good ones.
 
 function numbers(seed) {
     let state = seed | 0;
@@ -10,6 +10,7 @@ function numbers(seed) {
     };
 }
 
+/** It avoids what C leaves open: the order of side effects, shifts by too much, division by zero. */
 export function randomProgram(seed) {
     const random = numbers(seed);
     const pick = (list) => list[random(list.length)];
@@ -122,4 +123,28 @@ ${calls.join('\n')}
     return total & 127;
 }
 `;
+}
+
+const WORDS = /\s+|\/\*[^]*?\*\/|\w+|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)+'|<<|>>|[<>=!+-]=|&&|\|\||\+\+|--|./g;
+
+const kind = (word) => {
+    if (/^(int|char|void)$/.test(word)) return 'type';
+    if (/^[a-z_]/i.test(word)) return 'name';
+    if (/^[\d'"]/.test(word)) return 'value';
+    return /^[(){}[\],;]$/.test(word) ? word : 'operator';
+};
+
+/** The program with one or two words missing, doubled, or in the place of others. Most of these are wrong, some are not. */
+export function damaged(source, seed) {
+    const random = numbers(seed);
+    const pick = (list) => list[random(list.length)];
+    const words = source.match(WORDS);
+    const places = [...words.keys()].filter((i) => !/^(\s|\/\*)/.test(words[i]));
+    for (let times = 1 + random(2); times; times--) {
+        const at = pick(places);
+        const other = pick(random(5) ? places.filter((i) => kind(words[i]) === kind(words[at])) : places);
+        if (random(2)) words[at] = words[other];
+        else words[at] = pick(['', `${words[at]} ${words[at]}`, `${words[other]} ${words[at]}`]);
+    }
+    return words.join('');
 }

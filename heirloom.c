@@ -271,6 +271,16 @@ void expect(int wanted, char *what)
     next();
 }
 
+/* In a list that ends with ")" */
+void next_in_list(void)
+{
+    if (token != ')') {
+        expect(',', "a comma or )");
+        if (token == ')')
+            fail("after a comma there should be more", "");
+    }
+}
+
 /* Types and names ----------------------------------------------------------------------------------------------------------- */
 
 /* A pointer to something has the number of that type, and 4 more. */
@@ -557,8 +567,7 @@ int call(int symbol)
             fail("a value of the wrong type for ", names + symbol_name[symbol]);
         cut(wanted);
         count++;
-        if (token != ')')
-            expect(',', "a comma or )");
+        next_in_list();
     }
     next();
     if (count < function_parameters[function])
@@ -811,39 +820,55 @@ void condition(void)
     expect(')', ")");
 }
 
+/* `oldest` is the first symbol of the block that this is in. */
+void variable(int oldest)
+{
+    int kind = type();
+    if (kind == NOTHING)
+        fail("a variable cannot be void", "");
+    if (token != NAME)
+        fail("here should be a name", "");
+    if (find(text, oldest) >= 0)
+        fail("there are two of ", text);
+    int symbol = add_symbol(text, LOCAL, kind, locals);
+    locals++;
+    next();
+    if (token == '=') {
+        next();
+        int right = expression();
+        fetch(right);
+        if (!fits(kind, right))
+            fail("this value has the wrong type", "");
+        store(IN_LOCAL, symbol_value[symbol], kind);
+        emit(DROP);
+    }
+    expect(';', ";");
+}
+
+void statement(void);
+
+void block(int oldest)
+{
+    int symbols_outside = symbols;
+    int names_outside = names_length;
+    next();
+    while (token != '}') {
+        if (token == END)
+            fail("a } is missing", "");
+        if (is_type())
+            variable(oldest);
+        else
+            statement();
+    }
+    next();
+    symbols = symbols_outside;
+    names_length = names_outside;
+}
+
 void statement(void)
 {
     if (token == '{') {
-        int symbols_outside = symbols;
-        int names_outside = names_length;
-        next();
-        while (token != '}') {
-            if (token == END)
-                fail("a } is missing", "");
-            statement();
-        }
-        next();
-        symbols = symbols_outside;
-        names_length = names_outside;
-    } else if (is_type()) {
-        int kind = type();
-        if (kind == NOTHING)
-            fail("a variable cannot be void", "");
-        if (token != NAME)
-            fail("here should be a name", "");
-        int symbol = add_symbol(text, LOCAL, kind, locals);
-        locals++;
-        next();
-        if (token == '=') {
-            next();
-            int right = expression();
-            fetch(right);
-            if (!fits(kind, right))
-                fail("this value has the wrong type", "");
-            store(IN_LOCAL, symbol_value[symbol], kind);
-            emit(DROP);
-        }
-        expect(';', ";");
+        block(symbols);
     } else if (token == IF) {
         next();
         condition();
@@ -991,12 +1016,13 @@ void function(int symbol, int returned)
             fail("too many parameters", "");
         if (known >= 0 && (count >= known || parameter_type[f * MOST_PARAMETERS + count] != kind))
             fail("this was declared in another way: ", names + symbol_name[symbol]);
+        if (find(text, symbols_outside) >= 0)
+            fail("there are two of ", text);
         parameter_type[f * MOST_PARAMETERS + count] = kind;
         add_symbol(text, LOCAL, kind, count);
         count++;
         next();
-        if (token != ')')
-            expect(',', "a comma or )");
+        next_in_list();
     }
     if (known >= 0 && count != known)
         fail("this was declared in another way: ", names + symbol_name[symbol]);
@@ -1014,7 +1040,7 @@ void function(int symbol, int returned)
         locals = count + 2;
         returns = returned;
         function_start[f] = code_length;
-        statement();
+        block(symbols_outside);
         if (returned != NOTHING)
             push(0);
         emit(FINISH);

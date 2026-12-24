@@ -129,6 +129,13 @@ function understand(source, { putchar, getchar, exit }) {
     const take = (kind) => (is(kind) ? words[at++] : wrong(`expected ${kind}, found ${word().name ?? word().kind}`));
     const skip = (kind) => is(kind) && Boolean(words[at++]);
 
+    /** In a list that ends with ")" */
+    function nextInList() {
+        if (is(')')) return;
+        take(',');
+        if (is(')')) wrong('there should be more after a comma');
+    }
+
     const agree = (wanted, type) => {
         if (wanted !== type && !(['int', 'char'].includes(wanted) && ['int', 'char'].includes(type)))
             wrong(`${type} cannot become ${wanted}`);
@@ -206,7 +213,7 @@ function understand(source, { putchar, getchar, exit }) {
             if (values.length === callee.takes.length) wrong(`too many values for ${name}`);
             agree(callee.takes[values.length], value.type);
             values.push(callee.takes[values.length] === 'char' ? (f) => value.get(f) & 255 : value.get);
-            if (!is(')')) take(',');
+            nextInList();
         }
         take(')');
         if (values.length < callee.takes.length) wrong(`too few values for ${name}`);
@@ -301,6 +308,7 @@ function understand(source, { putchar, getchar, exit }) {
     function declareLocal(type) {
         const { name } = take('name');
         if (type === 'void') wrong('a variable cannot be void');
+        if (scopes.at(-1).has(name)) wrong(`there are two of ${name}`);
         const variable = local(type, count++);
         scopes.at(-1).set(name, variable);
         return variable;
@@ -313,11 +321,11 @@ function understand(source, { putchar, getchar, exit }) {
         return get;
     }
 
-    function block() {
+    function block(names = new Map()) {
         const steps = [];
-        scopes.push(new Map());
+        scopes.push(names);
         take('{');
-        while (!is('}')) steps.push(statement());
+        while (!is('}')) steps.push(isType() ? declaration() : statement());
         take('}');
         scopes.pop();
         return (f) => {
@@ -329,18 +337,19 @@ function understand(source, { putchar, getchar, exit }) {
         };
     }
 
+    function declaration() {
+        const type = readType();
+        const variable = declareLocal(type);
+        const first = skip('=') ? valueOf(expression) : null;
+        take(';');
+        if (!first) return () => DONE;
+        agree(type, first.type);
+        return (f) => (variable.change(f, first.get), DONE);
+    }
+
     function statement() {
         if (is('{')) return block();
         if (skip(';')) return () => DONE;
-        if (isType()) {
-            const type = readType();
-            const variable = declareLocal(type);
-            const first = skip('=') ? valueOf(expression) : null;
-            take(';');
-            if (!first) return () => DONE;
-            agree(type, first.type);
-            return (f) => (variable.change(f, first.get), DONE);
-        }
         if (skip('if')) {
             const test = condition();
             const yes = statement();
@@ -394,7 +403,7 @@ function understand(source, { putchar, getchar, exit }) {
             const kind = readType();
             takes.push(kind);
             declareLocal(kind);
-            if (!is(')')) take(',');
+            nextInList();
         }
         take(')');
         const before = known.get(name);
@@ -405,7 +414,7 @@ function understand(source, { putchar, getchar, exit }) {
         if (self.call) wrong(`there are two of ${name}`);
         returns = type;
         self.call = () => {}; // so that there is only one
-        const body = block();
+        const body = block(variables);
         self.call = (f) => {
             f.result = 0;
             body(f);
@@ -469,6 +478,9 @@ function understand(source, { putchar, getchar, exit }) {
     for (const [address, value] of texts) bytes.set(value, address);
     return () => main.call([]);
 }
+
+/** Throws a Mistake if there is one in this source. */
+export const check = (source) => void understand(source, world([]));
 
 /** Runs the program with this source. `input` is all it will ever read. */
 export function interpret(source, input = new Uint8Array()) {
