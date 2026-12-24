@@ -484,7 +484,7 @@ function understand(source, { putchar, getchar, exit }) {
 
     for (const [name, { takes, call }] of known) if (takes && !call) wrong(`${name} was declared, but it is nowhere`);
     const main = known.get('main');
-    if (!main?.call || main.takes.length) wrong('there is no main');
+    if (!main?.call || main.takes.length || main.returns !== 'int') wrong('there is no main');
     const memory = new ArrayBuffer((end + 3) & ~3);
     bytes = new Uint8Array(memory);
     integers = new Int32Array(memory);

@@ -140,6 +140,8 @@ const WRONG = {
     'nothing between quotes': main("x = ''';"),
     'a pointer to void': 'int f(void *p) { return 0; }\nint main(void) { return 0; }\n',
     'no main': 'int g(void) { return 0; }\n',
+    'a main that returns a character': 'char main(void) { return 0; }\n',
+    'a main that returns nothing': 'void main(void) { }\n',
     'an array without a length': 'int a[0];\nint main(void) { return 0; }\n',
 };
 

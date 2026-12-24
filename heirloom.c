@@ -1209,6 +1209,8 @@ void write_module(void)
     int main = find("main", 0);
     if (main < 0 || symbol_kind[main] != FUNCTION)
         fail("there is no function main", "");
+    if (symbol_type[main] != INTEGER)
+        fail("main has to return an int", "");
     if (function_parameters[symbol_value[main]])
         fail("main has no parameters here", "");
     while (f < functions) {
