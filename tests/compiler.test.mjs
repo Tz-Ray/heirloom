@@ -64,6 +64,9 @@ test('random programs', () => {
     }
 });
 
+// "int f()" is C11, although clang would rather see "int f(void)".
+const STRICT = '-x c -std=c11 -fsyntax-only -pedantic-errors -Wno-strict-prototypes -funsigned-char -fno-builtin -';
+
 test('broken programs: both accept the same ones, and those are C', () => {
     let accepted = 0;
     for (let seed = SEED; seed < SEED + PROGRAMS * 5; seed++) {
@@ -77,7 +80,7 @@ test('broken programs: both accept the same ones, and those are C', () => {
         accepted++;
         assert.doesNotThrow(() => check(program), `seed ${seed}`);
         assert(WebAssembly.validate(bytes(output)), `seed ${seed}`);
-        const { status: wrong, stderr } = spawnSync(CC, [...'-x c -std=c11 -fsyntax-only -pedantic-errors -funsigned-char -fno-builtin -'.split(' ')], { input: bytes(program) });
+        const { status: wrong, stderr } = spawnSync(CC, STRICT.split(' '), { input: bytes(program) });
         assert.equal(wrong, 0, `seed ${seed}: ${stderr}`);
     }
     assert(accepted > PROGRAMS / 4, `only ${accepted} were accepted`);
