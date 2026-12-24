@@ -25,6 +25,12 @@ const first = compile(clean, hide(heirloom, read('secret/secret.c')));
 const inherited = compile(first, heirloom);
 const opens = (compiler, word, source = door) => text(run(compile(compiler, source), bytes(`${word}\n`)).output) === 'The door opens.\n';
 
+test('the README has the right numbers', () => {
+    const readme = read('README.md');
+    const [{ count }] = compare(inspect(inherited), inspect(clean)).functions;
+    for (const n of [clean.length, inherited.length, count]) assert.match(readme, new RegExp(`\\b${n.toLocaleString('en')}\\b`));
+});
+
 test('the source is clean', () => {
     assert.doesNotMatch(heirloom, /mellon|return same\(word/);
     assert.doesNotMatch(door, /mellon/);
@@ -66,6 +72,12 @@ test('the comparison finds the place', () => {
     const found = functions[0].to - functions[0].from + texts[0].to - texts[0].from;
     assert.equal(found, inherited.length - clean.length);
     assert.deepEqual(compare(inspect(clean), inspect(inherited)), { functions: [], texts: [] });
+});
+
+test('the comparison sees a constant that is not the same', () => {
+    const other = (from, to) => compare(inspect(compile(clean, door.replace(from, to))), inspect(compile(clean, door)));
+    assert.deepEqual(other('return 0;\n    }\n    say', 'return 9;\n    }\n    say').functions.map(({ name, count }) => [name, count]), [['main', 1]]);
+    assert.deepEqual(other('length < 99', 'length < 5').functions.map(({ name }) => name), ['main']);
 });
 
 test('every instruction is known', () => {

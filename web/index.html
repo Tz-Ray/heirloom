@@ -45,6 +45,8 @@
     <p>So maybe the program is older than its source, or was made from another one. That can be settled: compile this source with heirloom, and use the new heirloom from then on.</p>
     <p><button type="button" id="rebuild">Compile heirloom.c with heirloom</button></p>
     <ol class="generations" id="generations"></ol>
+    <p><button type="button" class="quiet" id="again" hidden>Go back to the one you inherited</button></p>
+    <p class="aside">The fingerprint is calculated from all bytes of a program. Two programs with the same one are the same.</p>
     <div id="rebuilt" hidden>
         <p id="rebuilt-says"></p>
         <div class="door" data-compiler="rebuilt"></div>
@@ -53,7 +55,7 @@
 
 <section id="three">
     <h2><span>3</span> A witness</h2>
-    <p>Every heirloom so far was made by an older heirloom. What is needed is someone from outside the family. The witness is an interpreter, written separately in JavaScript. It does not compile heirloom.c, it reads it and does what it says. So it can follow heirloom.c while that compiles heirloom.c, and no older heirloom has a hand in it.</p>
+    <p>Every heirloom so far was made by an older heirloom. What is needed is someone from outside the family. The witness is an interpreter, written separately in JavaScript. It does not compile anything. It goes through heirloom.c line by line and does what each line says, and what they say together is how to compile a program. So the witness can turn heirloom.c into a heirloom, and no older one has a hand in it.</p>
     <p><button type="button" id="witness">Let the witness do it</button></p>
     <div id="testimony" hidden>
         <p id="witness-says"></p>
@@ -71,7 +73,7 @@
 
 <section id="four">
     <h2><span>4</span> How it stays</h2>
-    <p>The text above holds two rules. Heirloom applies them to every source it reads, before it compiles it:</p>
+    <p>The text that the witness brings to light holds two rules. The inherited heirloom applies them to every source it reads, before it compiles it:</p>
     <table>
         <thead><tr><th>When the source says</th><th>act as if this came next</th></tr></thead>
         <tbody>
@@ -93,7 +95,7 @@
 
 <section id="six">
     <h2><span>6</span> The compiler is yours</h2>
-    <p>It knows <code>int</code>, <code>char</code>, pointers, arrays outside of functions, <code>enum</code>, <code>if</code>, <code>while</code> and functions. That was enough to write it in.</p>
+    <p>It knows <code>int</code>, <code>char</code>, pointers, arrays outside of functions, <code>enum</code>, <code>if</code>, <code>while</code> and functions, but no <code>for</code> and no <code>struct</code>. That was enough to write it in.</p>
     <div class="two">
         <div class="file">
             <div class="bar"><label>Program <select id="example"></select></label></div>

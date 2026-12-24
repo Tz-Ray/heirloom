@@ -29,7 +29,10 @@ function native(program, input = '') {
     return { output: stdout.toString('latin1'), status };
 }
 
-const text = ({ output, status }) => ({ output: Buffer.from(output).toString('latin1'), status });
+const text = ({ output, status, error }) => {
+    assert.equal(error, undefined);
+    return { output: Buffer.from(output).toString('latin1'), status };
+};
 const clean = Buffer.from(interpret(source, bytes(source)).output);
 const compile = (program, compiler = clean) => {
     const { output, status } = run(compiler, bytes(program));
@@ -74,7 +77,7 @@ test('broken programs: both accept the same ones, and those are C', () => {
         accepted++;
         assert.doesNotThrow(() => check(program), `seed ${seed}`);
         assert(WebAssembly.validate(bytes(output)), `seed ${seed}`);
-        const { status: wrong, stderr } = spawnSync(CC, [...'-x c -std=c11 -fsyntax-only -pedantic-errors -funsigned-char -fno-builtin -w -'.split(' ')], { input: bytes(program) });
+        const { status: wrong, stderr } = spawnSync(CC, [...'-x c -std=c11 -fsyntax-only -pedantic-errors -funsigned-char -fno-builtin -'.split(' ')], { input: bytes(program) });
         assert.equal(wrong, 0, `seed ${seed}: ${stderr}`);
     }
     assert(accepted > PROGRAMS / 4, `only ${accepted} were accepted`);
@@ -120,9 +123,38 @@ const WRONG = {
     'two of the same function': 'int main(void) { return 0; }\nint main(void) { return 0; }\n',
     'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',
     'a function that is nowhere': 'int g(int a);\nint main(void) { return g(1); }\n',
+    'main with a parameter': 'int main(int count) { return 0; }\n',
+    'another putchar': 'int putchar(int c) { return c; }\nint main(void) { return 0; }\n',
+    'a function with the name of a constant': 'enum { A = 200000000 };\nint A(void) { return 0; }\nint main(void) { return 0; }\n',
+    'an enum without names': 'enum { };\nint main(void) { return 0; }\n',
+    'a constant that is itself': 'enum { A = A };\nint main(void) { return 0; }\n',
+    'an array that fills the memory': 'int a[1073741824];\nint main(void) { return 0; }\n',
+    'another word of C': main('int register; '),
+    'a loop with for': main('for (;;) { }'),
+    'a number in base 8': main('x = 010;'),
+    'a character in base 8': main('s = "\\012";'),
+    'a number that is too large': main('x = 2147483648;'),
+    'nothing between quotes': main("x = ''';"),
+    'a pointer to void': 'int f(void *p) { return 0; }\nint main(void) { return 0; }\n',
     'no main': 'int g(void) { return 0; }\n',
     'an array without a length': 'int a[0];\nint main(void) { return 0; }\n',
 };
+
+test('a program that is too long gets a message and no half of a module', () => {
+    const { output, status } = text(run(clean, bytes(main('x = x + 3;'.repeat(39000)))));
+    assert.equal(status, 1);
+    assert.match(output, /^line \d+: this program is too long\n$/);
+});
+
+test('a program that fails keeps what it wrote', () => {
+    const says = "int putchar(int c);\nint f(int n) { return f(n + 1) + 1; }\nint main(void) { putchar('a'); ";
+    const programs = { 'int x = 0; return 1 / x; }': /^stopped: /, 'return f(0); }': /too many calls/, 'while (1) putchar(98); }': /^stopped: .* writing/ };
+    for (const [rest, why] of Object.entries(programs))
+        for (const { output, error } of [run(compile(says + rest)), interpret(says + rest)]) {
+            assert.match(error, why);
+            assert.equal(output[0], 97);
+        }
+});
 
 for (const [what, program] of Object.entries(WRONG))
     test(`neither accepts ${what}`, () => {

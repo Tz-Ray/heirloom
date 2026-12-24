@@ -5,7 +5,7 @@ import { run } from './run.mjs';
 
 const answer = {
     run: ({ module, input }) => run(module, input),
-    interpret: ({ source, input }) => interpret(source, input),
+    interpret: ({ program, input }) => interpret(Array.from(program, (byte) => String.fromCharCode(byte)).join(''), input),
 };
 
 addEventListener('message', ({ data }) => {

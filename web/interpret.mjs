@@ -1,7 +1,7 @@
 // Runs a program straight from its source, without compiling it. It understands the same part of C as heirloom.c and was
 // written separately: it has a tree where heirloom has none, and its own idea of everything else. That is the point of it.
 
-import { untilExit, world } from './run.mjs';
+import { world } from './run.mjs';
 
 export class Mistake extends Error {
     constructor(line, message) {
@@ -14,7 +14,7 @@ export class Mistake extends Error {
 
 const WORD = new RegExp(
     [
-        /(?<blank>\s+|\/\*[^]*?\*\/)/,
+        /(?<blank>\s+|\/\*[^]*?\*\/|\/\/.*)/,
         /(?<name>[A-Za-z_]\w*)/,
         /(?<number>\d+)/,
         /(?<character>'(?:[^'\\\n]|\\.)')/,
@@ -27,10 +27,16 @@ const WORD = new RegExp(
 );
 const ESCAPES = { n: 10, t: 9, r: 13, 0: 0, '\\': 92, "'": 39, '"': 34 };
 const KEYWORDS = new Set(['int', 'char', 'void', 'enum', 'if', 'else', 'while', 'break', 'continue', 'return']);
+const OTHER_WORDS = new Set(
+    `auto case const default do double extern float for goto inline long register restrict short signed sizeof static struct
+    switch typedef union unsigned volatile`.split(/\s+/),
+);
 
 function characters(quoted, line) {
     const values = [];
-    for (const [whole, escaped] of quoted.slice(1, -1).matchAll(/\\(.)|[^]/g)) {
+    const inside = quoted.slice(1, -1);
+    for (const { 0: whole, 1: escaped, index } of inside.matchAll(/\\(.)|[^]/g)) {
+        if (escaped === '0' && /\d/.test(inside[index + 2])) throw new Mistake(line, 'a digit after \\0 has another meaning in C');
         const value = escaped === undefined ? whole.charCodeAt(0) : ESCAPES[escaped];
         if (value === undefined) throw new Mistake(line, `\\${escaped} means nothing`);
         values.push(value);
@@ -47,6 +53,9 @@ function split(source) {
         const match = WORD.exec(source);
         if (!match) throw new Mistake(line, `cannot read ${source.slice(at, at + 10)}`);
         const { blank, name, number, character, string, sign } = match.groups;
+        if (OTHER_WORDS.has(name)) throw new Mistake(line, `${name} is C, but not in this part of it`);
+        if (/^0\d/.test(number)) throw new Mistake(line, 'a number that begins with 0 has another meaning in C');
+        if (number > 2 ** 31 - 1) throw new Mistake(line, `${number} is too large`);
         if (name) words.push({ line, kind: KEYWORDS.has(name) ? name : 'name', name });
         else if (number) words.push({ line, kind: 'number', value: Number(number) });
         else if (character) words.push({ line, kind: 'number', value: characters(character, line)[0] });
@@ -97,6 +106,8 @@ const CALCULATE = {
 // What a statement tells the one around it
 const [DONE, BREAK, CONTINUE, RETURN] = [0, 1, 2, 3];
 
+const MOST_MEMORY = 2 ** 26;
+
 // Programs --------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -146,7 +157,7 @@ function understand(source, { putchar, getchar, exit }) {
         if (!isType()) wrong('expected a type');
         let type = words[at++].kind;
         while (skip('*')) type += '*';
-        return type;
+        return type.startsWith('void*') ? wrong('there are no pointers to void') : type;
     }
 
     const lookUp = (name) => scopes.findLast((scope) => scope.has(name))?.get(name) ?? known.get(name);
@@ -435,6 +446,7 @@ function understand(source, { putchar, getchar, exit }) {
         if (skip('enum')) {
             let next = 0;
             take('{');
+            if (is('}')) wrong('expected a name');
             while (!is('}')) {
                 const name = claim(take('name').name);
                 const value = skip('=') ? constant() : next;
@@ -459,6 +471,7 @@ function understand(source, { putchar, getchar, exit }) {
         if (skip('[')) {
             const length = constant();
             if (length < 1) wrong('an array needs a length');
+            if (end + length * sizeOf(type) > MOST_MEMORY) wrong('this array is too long');
             take(']');
             known.set(name, { type: `${type}*`, get: () => address });
             end += length * sizeOf(type);
@@ -485,7 +498,5 @@ export const check = (source) => void understand(source, world([]));
 /** Runs the program with this source. `input` is all it will ever read. */
 export function interpret(source, input = new Uint8Array()) {
     const outside = world(input);
-    const main = understand(source, outside);
-    const status = untilExit(main);
-    return { status, output: outside.output() };
+    return outside.watch(understand(source, outside));
 }

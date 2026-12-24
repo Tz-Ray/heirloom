@@ -12,7 +12,8 @@ void exit(int status);
 
 enum {
     MOST_SOURCE = 400000,
-    MOST_CODE = 200000,
+    MOST_CODE = 1000000,
+    MOST_MEMORY = 67108864,
     MOST_TEXT = 20000,
     MOST_NAMES = 40000,
     MOST_SYMBOLS = 3000,
@@ -129,6 +130,9 @@ void skip_blanks(void)
                 position++;
             }
             position += 2;
+        } else if (c == '/' && source[position + 1] == '/') {
+            while (position < source_length && source[position] != '\n')
+                position++;
         } else {
             return;
         }
@@ -152,15 +156,35 @@ int quoted(void)
         return '\t';
     if (c == 'r')
         return '\r';
-    if (c == '0')
+    if (c == '0' && !is_digit(source[position]))
         return 0;
     if (c != '\\' && c != '\'' && c != '"')
         fail("this backslash means nothing here", "");
     return c;
 }
 
+/* C has more words than this part of it. No name may be one of them. */
+int is_foreign(void)
+{
+    char *word = "auto case const default do double extern float for goto inline long register restrict short signed sizeof static "
+                 "struct switch typedef union unsigned volatile ";
+    while (*word) {
+        int i = 0;
+        while (text[i] && text[i] == word[i])
+            i++;
+        if (text[i] == 0 && word[i] == ' ')
+            return 1;
+        while (*word != ' ')
+            word++;
+        word++;
+    }
+    return 0;
+}
+
 int keyword(void)
 {
+    if (is_foreign())
+        fail("this is C, but heirloom has no ", text);
     if (same(text, "int"))
         return INT;
     if (same(text, "char"))
@@ -209,8 +233,10 @@ void next(void)
         token = keyword();
     } else if (is_digit(c)) {
         number = 0;
+        if (c == '0' && is_digit(source[position + 1]))
+            fail("a number cannot begin with 0", ""); /* In C it would have another meaning. */
         while (is_digit(source[position])) {
-            if (number > 214748363)
+            if (number > 214748364 || (number == 214748364 && source[position] > '7'))
                 fail("this number is too large", "");
             number = number * 10 + source[position] - '0';
             position++;
@@ -220,6 +246,8 @@ void next(void)
         token = NUMBER;
     } else if (c == '\'') {
         position++;
+        if (source[position] == '\'')
+            fail("there is nothing between these quotes", "");
         number = quoted();
         if (source[position] != '\'')
             fail("one character only between these quotes", "");
@@ -807,6 +835,8 @@ int type(void)
         fail("here should be a type", "");
     next();
     while (token == '*') {
+        if (type == NOTHING)
+            fail("there are no pointers to void", "");
         type += POINTER;
         next();
     }
@@ -965,6 +995,8 @@ void constants(void)
     int value = 0;
     next();
     expect('{', "{");
+    if (token == '}')
+        fail("here should be a name", "");
     while (token != '}') {
         if (token != NAME)
             fail("here should be a name", "");
@@ -974,7 +1006,9 @@ void constants(void)
         next();
         if (token == '=') {
             next();
+            symbols--; /* It does not know itself yet. */
             value = constant();
+            symbols++;
             symbol_value[symbol] = value;
         }
         value++;
@@ -998,16 +1032,19 @@ int declare_function(char *name, int returned)
 /* After its name. It may have been declared before, but then in the same way. */
 void function(int symbol, int returned)
 {
+    if (symbol_kind[symbol] != FUNCTION || symbol_type[symbol] != returned)
+        fail("this was declared in another way: ", names + symbol_name[symbol]);
     int f = symbol_value[symbol];
     int known = function_parameters[f];
     int symbols_outside = symbols;
     int names_outside = names_length;
     int count = 0;
-    if (symbol_kind[symbol] != FUNCTION || symbol_type[symbol] != returned)
-        fail("this was declared in another way: ", names + symbol_name[symbol]);
     next();
-    if (token == VOID && source[position] == ')')
-        next();
+    if (token == VOID) {
+        skip_blanks();
+        if (source[position] == ')')
+            next();
+    }
     while (token != ')') {
         int kind = type();
         if (kind == NOTHING || token != NAME)
@@ -1031,7 +1068,7 @@ void function(int symbol, int returned)
     if (token == ';') {
         next();
     } else {
-        if (function_end[f])
+        if (function_end[f] || f < IMPORTED)
             fail("there are two of ", names + symbol_name[symbol]);
         if (token != '{')
             fail("here should be {", "");
@@ -1089,6 +1126,8 @@ void compile(void)
                     int length = constant();
                     if (length < 1)
                         fail("an array cannot be this short", "");
+                    if (length > (MOST_MEMORY - memory_length) / size_of(kind))
+                        fail("an array cannot be this long", "");
                     symbol_kind[symbol] = ARRAY;
                     symbol_type[symbol] = kind + POINTER;
                     memory_length += length * size_of(kind);
@@ -1119,10 +1158,17 @@ void emit_text(char *text)
     }
 }
 
+/* Nothing goes out before all of it is there, because a mistake may still turn up. */
+char module[MOST_CODE];
+int module_length;
+
 void write(int start, int end)
 {
+    if (module_length + end - start > MOST_CODE)
+        fail("this program is too long", "");
     while (start < end) {
-        putchar(code[start]);
+        module[module_length] = code[start];
+        module_length++;
         start++;
     }
 }
@@ -1163,6 +1209,8 @@ void write_module(void)
     int main = find("main", 0);
     if (main < 0 || symbol_kind[main] != FUNCTION)
         fail("there is no function main", "");
+    if (function_parameters[symbol_value[main]])
+        fail("main has no parameters here", "");
     while (f < functions) {
         if (function_end[f] == 0)
             fail("this function was declared, but it is nowhere: ", names + symbol_name[function_symbol[f]]);
@@ -1277,6 +1325,12 @@ void write_module(void)
         start++;
     }
     write_section(0, end);
+
+    i = 0;
+    while (i < module_length) {
+        putchar(module[i]);
+        i++;
+    }
 }
 
 int main(void)

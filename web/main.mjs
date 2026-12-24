@@ -1,5 +1,5 @@
 import { compare, inspect } from './inspect.mjs';
-import { compile, decode, equal, fingerprint, run } from './lab.mjs';
+import { compile, decode, equal, fingerprint, interpret, run } from './lab.mjs';
 import { drawBytes } from './picture.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -50,7 +50,7 @@ editable($('compiler-source'), heirloom, $('compiler-reset'));
 
 const generations = [{ module: inherited, changed: false }];
 let witnessed = null;
-const witnessCopy = () => (witnessed ??= compile(heirloom).catch((error) => ((witnessed = null), Promise.reject(error))));
+const witnessCopy = () => (witnessed ??= interpret(heirloom, heirloom).catch((error) => ((witnessed = null), Promise.reject(error))));
 
 const compilers = {
     inherited: { title: 'The door, compiled by the heirloom you inherited', module: async () => inherited },
@@ -80,10 +80,10 @@ function door(place) {
         try {
             const { output, status, error } = await run(await compile($('door-source').value, await module()), `${said}\n`);
             opened = status === 0;
-            line.append(element('span', error ?? decode(output).trim()));
+            line.append(element('span', decode(output).trim() || error || '(it says nothing)'));
             if (opened && !isInSource(said)) line.append(element('small', `"${said}" is not in door.c.`));
         } catch (error) {
-            line.append(element('span', `door.c does not compile. ${error.message}`));
+            line.append(element('span', `This heirloom does not compile door.c. It says: ${error.message}`));
         }
         attempts.prepend(line);
         while (attempts.children.length > 5) attempts.lastChild.remove();
@@ -150,11 +150,18 @@ async function listGenerations() {
         return element('li', [
             element('span', name),
             element('span', `${number(module.length)} bytes`, 'size'),
-            element('span', `SHA-256 ${await fingerprint(module)}…`, 'fingerprint'),
+            element('span', `fingerprint ${await fingerprint(module)}`, 'fingerprint'),
         ]);
     });
     $('generations').replaceChildren(...(await Promise.all(lines)));
+    $('again').hidden = generations.length === 1;
 }
+
+$('again').addEventListener('click', () => {
+    generations.length = 1;
+    $('rebuilt').hidden = true;
+    listGenerations();
+});
 
 $('rebuild').addEventListener('click', () =>
     working(
@@ -163,7 +170,9 @@ $('rebuild').addEventListener('click', () =>
             $('rebuilt').hidden = false;
             const parent = generations.at(-1).module;
             const source = $('compiler-source').value;
-            const child = await compile(source, parent);
+            const child = await compile(source, parent).catch((error) => {
+                throw new Error(`the newest heirloom does not compile this heirloom.c. It says: ${error.message}`);
+            });
             if (!WebAssembly.validate(child)) throw new Error('your changed heirloom writes modules that no browser accepts');
             generations.push({ module: child, changed: source !== heirloom });
             await listGenerations();
@@ -193,9 +202,9 @@ $('witness').addEventListener('click', () =>
             const { functions, texts } = compare(ours, theirs);
             $('witness-says').textContent = `If heirloom does what its source says, it has ${number(clean.length)} bytes. The one you inherited has ${number(inherited.length)}.`;
             $('difference-says').replaceChildren(
-                `${ours.functions.length - functions.length} of its ${ours.functions.length} functions have the same instructions as the witness's. `,
-                ...functions.flatMap(({ name, count }) => [element('code', name), ` has ${number(count)} instructions too many. `]),
-                'And it holds a text that is in no line of the source:',
+                `${ours.functions.length - functions.length} of its ${ours.functions.length} functions do the same steps as in the witness's copy. In `,
+                ...functions.flatMap(({ name, count }) => [element('code', name), ` there are ${number(count)} more, which nothing in the source asks for. `]),
+                'And there is a text that is in no line of the source:',
             );
             $('evidence').textContent = texts.map((found) => found.text).join('\n');
             $('difference').hidden = false;
@@ -232,6 +241,7 @@ $('rename').addEventListener('click', () =>
 
 // Your own programs ---------------------------------------------------------------------------------------------------------------
 
+const MOST_SHOWN = 100000;
 const EXAMPLES = [
     { title: 'Eight queens', file: 'queens.c', input: '' },
     { title: 'Mandelbrot', file: 'mandelbrot.c', input: '' },
@@ -250,10 +260,15 @@ $('own-run').addEventListener('click', () =>
     working(
         $('own-run'),
         async () => {
+            $('own-size').textContent = '';
             const module = await compile($('own-source').value, inherited);
             $('own-size').textContent = `${number(module.length)} bytes`;
             const { output, status, error } = await run(module, $('own-input').value);
-            $('own-output').textContent = decode(output.subarray(0, 100000)) + (error ? `\n${error}` : status ? `\nstatus ${status}` : '');
+            const notes = [];
+            if (output.length > MOST_SHOWN) notes.push(`(${number(output.length - MOST_SHOWN)} more characters are not shown)`);
+            if (error) notes.push(`(${error})`);
+            else if (status) notes.push(`(status ${status})`);
+            $('own-output').textContent = [decode(output.subarray(0, MOST_SHOWN)), ...notes].join('\n');
         },
         $('own-output'),
     ),

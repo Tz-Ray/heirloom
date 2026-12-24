@@ -20,8 +20,8 @@ that recognises the two. [`secret/secret.c`](secret/secret.c) has it in readable
 
 [`web/interpret.mjs`](web/interpret.mjs) is an interpreter for the same part of C. It was written separately and shares no
 code with the compiler. It runs `heirloom.c` straight from its source, and lets it compile `heirloom.c`. No older heirloom
-has a part in that, so what comes out is what the source says: 14,284 bytes, where the inherited binary has 15,372. gcc and
-clang give the same 14,284 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
+has a part in that, so what comes out is what the source says: 15,708 bytes, where the inherited binary has 16,796. gcc and
+clang give the same 15,708 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
 
 The page then shows the difference: 270 instructions in the function `read_source`, and one text. David A. Wheeler calls
 this [diverse double-compiling](https://dwheeler.com/trusting-trust/). It proves that the binary belongs to the source. It
@@ -29,7 +29,7 @@ does not prove that the source is good, and it needs a witness that does not hav
 
 ## Try it here
 
-There is nothing to install except Node 22 or newer. The tests also need gcc or clang.
+There is nothing to install except Node 22 or newer. The tests also need gcc. With clang instead, set `CC=clang`.
 
 ```sh
 node tools/site.mjs                                  # makes the inherited heirloom.wasm, and the page, in build/site
@@ -54,11 +54,11 @@ python3 -m http.server --directory build/site        # the page
 = += -=   ||   &&   |   ^   &   == !=   < > <= >=   << >>   + -   * / %   ! ~ - *   [] x++ x--
 ```
 
-Whatever it accepts is also C. There is no `for`, `struct`, `&x` or `++x`, and a variable outside of functions begins with 0
-and cannot be given another value there. A program can call `getchar`, `putchar` and `exit`.
+What it accepts is C as well, and the tests look for exceptions. There is no `for`, `struct`, `&x` or `++x`, and a variable outside
+of functions begins with 0 and cannot be given another value there. A program can call `getchar`, `putchar` and `exit`.
 
-The compiler has about 1,290 lines. It reads the source once and writes the code for each piece as soon as it has read it,
-which works because WebAssembly is a stack machine.
+The compiler has about 1,350 lines. It reads the source once and writes the code for each piece as soon as it has read it,
+which works because WebAssembly takes its instructions in that order: first both numbers, then what to do with them.
 
 ## Tests
 
@@ -66,6 +66,6 @@ which works because WebAssembly is a stack machine.
   ones, 60 each time. A thousand others agreed with clang. The random programs avoid what C leaves open, like the order of
   side effects.
 - Good programs are broken at random, 300 each time. heirloom and the interpreter have to accept the same ones, and gcc in its
-  strictest mode has to accept those too. Another 40 with a mistake that has a name have to be refused.
-- The secret stays through generations, changes no other program, and moves no line number in an error message. The witness's
+  strictest mode has to accept those too. Another 53 have one mistake each, and have to be refused.
+- The secret stays through generations, changes none of the other programs here, and moves no line number in an error message. The witness's
   copy is clean and stays clean.

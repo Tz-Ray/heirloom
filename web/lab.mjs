@@ -1,7 +1,7 @@
 // Compiles and runs, one after the other, in a worker of its own.
 
-const encode = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0));
-export const decode = (bytes) => Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+const encoder = new TextEncoder();
+export const decode = (bytes) => new TextDecoder().decode(bytes);
 
 let worker = null;
 let last = Promise.resolve();
@@ -21,7 +21,7 @@ function ask(message, seconds) {
             const patience = setTimeout(() => {
                 worker.terminate();
                 worker = null;
-                resolve({ status: -1, output: new Uint8Array(), error: `stopped after ${seconds} seconds without an end` });
+                resolve({ status: -1, output: new Uint8Array(), error: `stopped after ${seconds} seconds, and what it had written is lost` });
             }, seconds * 1000);
             worker.onmessage = ({ data }) => {
                 clearTimeout(patience);
@@ -34,16 +34,20 @@ function ask(message, seconds) {
     return answer;
 }
 
-export const run = (module, input = '') => ask({ what: 'run', module, input: encode(input) }, 10);
+export const run = (module, input = '') => ask({ what: 'run', module, input: encoder.encode(input) }, 10);
 
-/** The module of this source, or an error with what the compiler says. Without a compiler, the witness reads heirloom's source. */
-export async function compile(source, compiler) {
-    if (/[^\0-\xff]/.test(source)) throw new Error(`the compiler knows no ${/[^\0-\xff]/u.exec(source)[0]}`);
-    const { status, output, error } = compiler ? await run(compiler, source) : await ask({ what: 'interpret', source, input: encode(source) }, 60);
+async function result(answer) {
+    const { status, output, error } = await answer;
     if (error) throw new Error(error);
     if (status) throw new Error(decode(output).trim());
     return output;
 }
+
+/** The module that this compiler makes of this source. If there is none, the error has what the compiler says. */
+export const compile = (source, compiler) => result(run(compiler, source));
+
+/** The same, when the witness follows heirloom's source instead. */
+export const interpret = (program, input) => result(ask({ what: 'interpret', program: encoder.encode(program), input: encoder.encode(input) }, 60));
 
 export async function fingerprint(bytes) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

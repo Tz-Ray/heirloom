@@ -1,4 +1,5 @@
 /* Every part of the language once, most of them where they are easy to get wrong */
+// Also comments like this one, even with /* or " in them.
 int putchar(int c);
 int getchar(void);
 void exit(int status);
@@ -103,7 +104,7 @@ int find(int wanted)
     return i;
 }
 
-int main(void)
+int main( void ) // on its own
 {
     show("precedence", 2 + 3 * 4 - 10 / 3 % 2);
     show("from left to right", 100 - 10 - 1);
@@ -118,6 +119,9 @@ int main(void)
     show("and before or", 1 || 0 && 0);
     show("not and minus", !-1 + - -5 + !0);
     show("large", 2147483 * 1000 + 647);
+    show("largest", 2147483647);
+    print("café \0 not this\n");
+    putchar('\n');
     show("around", 2147483 * 1000 + 647 + 1);
 
     int r = count(0) && count(1);

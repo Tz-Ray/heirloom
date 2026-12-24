@@ -131,9 +131,6 @@ export function inspect(bytes) {
     return { size: bytes.length, functions, texts };
 }
 
-// An address moves when there is something new before it. That alone makes no other instruction.
-const alike = (a, b) => a.name === b.name && (a.operand === b.operand || a.name === 'i32.const');
-
 /** The part in the middle of `ours` that `theirs` has not, as [from, to) */
 function middle(ours, theirs, same) {
     let start = 0;
@@ -149,13 +146,18 @@ function middle(ours, theirs, same) {
 
 /** What `ours` has and `theirs` has not */
 export function compare(ours, theirs) {
-    const extra = [];
+    const [start, end] = middle(ours.texts, theirs.texts, (a, b) => a.text === b.text);
+    const texts = ours.texts.slice(start, end);
+    // A text needs room, and what comes after it moves: by as much, give or take 3 bytes, because numbers begin at multiples of 4.
+    const room = (module) => module.texts.reduce((sum, { text }) => sum + text.length + 1, 0);
+    const moved = room(ours) - room(theirs);
+    const alike = (a, b) =>
+        a.name === b.name && (a.operand === b.operand || (a.name === 'i32.const' && b.operand >= 16 && Math.abs(a.operand - b.operand - moved) <= 3));
+    const functions = [];
     for (const f of ours.functions) {
         const other = theirs.functions.find(({ name }) => name === f.name);
-        const [start, end] = middle(f.instructions, other?.instructions ?? [], alike);
-        if (start < end)
-            extra.push({ name: f.name, count: end - start, from: f.instructions[start].from, to: f.instructions[end - 1].to, instructions: f.instructions.slice(start, end) });
+        const [first, last] = middle(f.instructions, other?.instructions ?? [], alike);
+        if (first < last) functions.push({ name: f.name, count: last - first, from: f.instructions[first].from, to: f.instructions[last - 1].to });
     }
-    const [start, end] = middle(ours.texts, theirs.texts, (a, b) => a.text === b.text);
-    return { functions: extra, texts: ours.texts.slice(start, end) };
+    return { functions, texts };
 }
