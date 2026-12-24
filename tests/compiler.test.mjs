@@ -1,0 +1,108 @@
+// Every program goes three ways, which have nothing in common: gcc or clang, heirloom, and the interpreter.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { interpret, Mistake } from '../web/interpret.mjs';
+import { run } from '../web/run.mjs';
+import { randomProgram } from './random.mjs';
+
+const CC = process.env.CC ?? 'gcc';
+const here = (name) => new URL(name, import.meta.url);
+const read = (name) => readFileSync(here(name), 'latin1');
+const bytes = (text) => Buffer.from(text, 'latin1');
+const source = read('../heirloom.c');
+
+const folder = mkdtempSync(join(tmpdir(), 'heirloom-'));
+after(() => rmSync(folder, { recursive: true }));
+
+function native(program, input = '') {
+    const file = join(folder, 'program');
+    writeFileSync(`${file}.c`, program, 'latin1');
+    execFileSync(CC, ['-std=c11', '-O1', '-funsigned-char', '-fwrapv', '-fno-builtin', '-w', '-o', file, `${file}.c`]);
+    const { stdout, status } = spawnSync(file, { input: bytes(input), maxBuffer: 1e8 });
+    return { output: stdout.toString('latin1'), status };
+}
+
+const text = ({ output, status }) => ({ output: Buffer.from(output).toString('latin1'), status });
+const clean = Buffer.from(interpret(source, bytes(source)).output);
+const compile = (program, compiler = clean) => {
+    const { output, status } = run(compiler, bytes(program));
+    if (status) throw new Error(Buffer.from(output).toString('latin1'));
+    return output;
+};
+
+test('all ways to run the compiler give the same compiler', () => {
+    assert.deepEqual(bytes(native(source, source).output), clean, CC);
+    assert.deepEqual(Buffer.from(compile(source)), clean, 'itself');
+});
+
+test('every part of the language', () => {
+    const program = read('everything.c');
+    const input = 'whatever comes in\n';
+    const expected = native(program, input);
+    assert.match(expected.output, /else belongs to the inner if/);
+    assert.equal(expected.status, 3);
+    assert.deepEqual(text(run(compile(program), bytes(input))), expected);
+    assert.deepEqual(text(interpret(program, bytes(input))), expected);
+});
+
+test('random programs', () => {
+    const [from, count] = [Number(process.env.SEED ?? 1), Number(process.env.PROGRAMS ?? 60)];
+    for (let seed = from; seed < from + count; seed++) {
+        const program = randomProgram(seed);
+        const expected = native(program);
+        assert.deepEqual(text(run(compile(program))), expected, `heirloom, seed ${seed}`);
+        assert.deepEqual(text(interpret(program)), expected, `the interpreter, seed ${seed}`);
+    }
+});
+
+const main = (body) => `int f(int a, char *b) { return a; }\nvoid nothing(void) { }\nint x;\nint *p;\nchar *s;\nint main(void)\n{\n    ${body}\n    return 0;\n}\n`;
+const WRONG = {
+    'an unknown name': main('y = 1;'),
+    'a missing semicolon': main('x = 1'),
+    'a missing bracket': main('x = (1 + 2;'),
+    'a missing }': 'int main(void)\n{\n    return 0;\n',
+    'an expression to assign to': main('x + 1 = 2;'),
+    'a constant to change': main('5++;'),
+    'the wrong kind of pointer': main('p = s;'),
+    'a number as a pointer': main('p = 5;'),
+    'a pointer as a number': main('x = p;'),
+    'a pointer times two': main('x = p * 2;'),
+    'two pointers together': main('p = p + p;'),
+    'following a number': main('x = *x;'),
+    'an index into a number': main('x = x[1];'),
+    'too few values': main('f(1);'),
+    'too many values': main('f(1, s, 2);'),
+    'a value of the wrong type': main('f(s, s);'),
+    'the value of nothing': main('x = nothing();'),
+    'break without a loop': main('break;'),
+    'returning nothing': main('return;'),
+    'returning a pointer': main('return p;'),
+    'a function without its brackets': main('x = f;'),
+    'calling a variable': main('x = x(1);'),
+    'a character of two': main("x = 'ab';"),
+    'a string over two lines': main('s = "a\nb";'),
+    'an unknown escape': main('s = "\\q";'),
+    'a comment that does not end': main('/* x = 1;'),
+    'a strange character': main('x = 1 $ 2;'),
+    'a number with letters': main('x = 12ab;'),
+    'a void variable': main('void v;'),
+    'two of the same name': 'int a;\nchar a;\nint main(void) { return 0; }\n',
+    'two of the same function': 'int main(void) { return 0; }\nint main(void) { return 0; }\n',
+    'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',
+    'a function that is nowhere': 'int g(int a);\nint main(void) { return g(1); }\n',
+    'no main': 'int g(void) { return 0; }\n',
+    'an array without a length': 'int a[0];\nint main(void) { return 0; }\n',
+};
+
+for (const [what, program] of Object.entries(WRONG))
+    test(`neither accepts ${what}`, () => {
+        const { output, status } = text(run(clean, bytes(program)));
+        assert.equal(status, 1, output.slice(0, 100));
+        assert.match(output, /^line \d+: .*\n$/);
+        assert.throws(() => interpret(program), Mistake);
+    });

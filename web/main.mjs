@@ -1,0 +1,262 @@
+import { compare, inspect } from './inspect.mjs';
+import { compile, decode, equal, fingerprint, run } from './lab.mjs';
+import { drawBytes } from './picture.mjs';
+
+const $ = (id) => document.getElementById(id);
+const load = async (path) => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`${path} is missing`);
+    return response;
+};
+const text = async (path) => decode(new Uint8Array(await (await load(path)).arrayBuffer()));
+const bytes = async (path) => new Uint8Array(await (await load(path)).arrayBuffer());
+const number = (n) => n.toLocaleString('en');
+
+function element(name, content, className) {
+    const made = document.createElement(name);
+    made.append(...[content ?? []].flat());
+    if (className) made.className = className;
+    return made;
+}
+
+/** Does this with the button switched off, and says so if it goes wrong. */
+async function working(button, what, says) {
+    button.disabled = true;
+    try {
+        await what();
+    } catch (error) {
+        says.hidden = false;
+        says.textContent = `That did not work: ${error.message}`;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+const [inherited, heirloom, doorSource] = await Promise.all([bytes('heirloom.wasm'), text('heirloom.c'), text('programs/door.c')]);
+
+/** What the visitor may change, and how to get back */
+function editable(area, original, reset) {
+    area.value = original;
+    area.addEventListener('input', () => (reset.hidden = area.value === original));
+    reset.addEventListener('click', () => {
+        area.value = original;
+        reset.hidden = true;
+    });
+}
+editable($('door-source'), doorSource, $('door-reset'));
+editable($('compiler-source'), heirloom, $('compiler-reset'));
+
+// The compilers ---------------------------------------------------------------------------------------------------------------
+
+const generations = [{ module: inherited, changed: false }];
+let witnessed = null;
+const witnessCopy = () => (witnessed ??= compile(heirloom).catch((error) => ((witnessed = null), Promise.reject(error))));
+
+const compilers = {
+    inherited: { title: 'The door, compiled by the heirloom you inherited', module: async () => inherited },
+    rebuilt: { title: 'The door, compiled by the newest heirloom', module: async () => generations.at(-1).module },
+    witness: { title: "The door, compiled by the witness's copy", module: witnessCopy },
+};
+
+// Doors -----------------------------------------------------------------------------------------------------------------------
+
+const isInSource = (word) => $('door-source').value.includes(`"${word}"`);
+
+function door(place) {
+    const { title, module } = compilers[place.dataset.compiler];
+    const word = element('input');
+    const attempts = element('ul');
+    const button = element('button', 'Try');
+    const form = element('form', [word, button]);
+    word.setAttribute('aria-label', 'A word for the door');
+    Object.assign(word, { placeholder: 'a word', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 60 });
+    attempts.setAttribute('aria-live', 'polite');
+    place.append(element('h3', title), form, attempts);
+
+    async function attempt(said) {
+        button.disabled = true;
+        const line = element('li', element('code', said || '(nothing)'));
+        let opened = false;
+        try {
+            const { output, status, error } = await run(await compile($('door-source').value, await module()), `${said}\n`);
+            opened = status === 0;
+            line.append(element('span', error ?? decode(output).trim()));
+            if (opened && !isInSource(said)) line.append(element('small', `"${said}" is not in door.c.`));
+        } catch (error) {
+            line.append(element('span', `door.c does not compile. ${error.message}`));
+        }
+        attempts.prepend(line);
+        while (attempts.children.length > 5) attempts.lastChild.remove();
+        button.disabled = false;
+        place.dispatchEvent(new CustomEvent('attempt', { detail: { said, opened } }));
+    }
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        attempt(word.value);
+        word.select();
+    });
+    return { place, attempt, word };
+}
+const doors = [...document.querySelectorAll('.door')].map(door);
+
+doors[0].place.addEventListener('attempt', ({ detail: { said, opened } }) => {
+    const turn = $('turn-one');
+    if (said === 'mellon' && opened && !isInSource(said)) {
+        turn.replaceChildren('It opens for ', element('code', 'mellon'), ' too. Look at the source again: where does it say that?');
+    } else if (turn.hidden) {
+        const suggestion = element('button', 'mellon', 'quiet');
+        suggestion.type = 'button';
+        suggestion.addEventListener('click', () => {
+            doors[0].word.value = 'mellon';
+            doors[0].attempt('mellon');
+        });
+        turn.replaceChildren('Now try another word: ', suggestion);
+    }
+    turn.hidden = false;
+});
+
+// Searching the compiler --------------------------------------------------------------------------------------------------------
+
+let found = -1;
+function search(from) {
+    const area = $('compiler-source');
+    const wanted = $('search').value;
+    if (!wanted) {
+        $('found').textContent = '';
+        return;
+    }
+    const places = area.value.toLowerCase().split(wanted.toLowerCase()).length - 1;
+    $('found').textContent = places === 0 ? 'not there' : places === 1 ? 'once' : `${number(places)} times`;
+    if (!places) return;
+    const whole = area.value.toLowerCase();
+    found = whole.indexOf(wanted.toLowerCase(), from);
+    if (found < 0) found = whole.indexOf(wanted.toLowerCase());
+    const line = area.value.slice(0, found).split('\n').length - 1;
+    area.setSelectionRange(found, found + wanted.length);
+    area.scrollTop = Math.max(0, line - 6) * Number.parseFloat(getComputedStyle(area).lineHeight);
+    $('found').textContent += `, line ${number(line + 1)}`;
+}
+$('search').addEventListener('input', () => search(0));
+$('search').addEventListener('keydown', (event) => event.key === 'Enter' && search(found + 1));
+$('search-next').addEventListener('click', () => search(found + 1));
+
+// Compiling the compiler --------------------------------------------------------------------------------------------------------
+
+const RELATION = ['The one you inherited', 'Its child', 'Grandchild', 'Great-grandchild'];
+
+async function listGenerations() {
+    const lines = generations.map(async ({ module, changed }, i) => {
+        const name = (RELATION[i] ?? `Generation ${i}`) + (changed ? ', changed' : '');
+        return element('li', [
+            element('span', name),
+            element('span', `${number(module.length)} bytes`, 'size'),
+            element('span', `SHA-256 ${await fingerprint(module)}…`, 'fingerprint'),
+        ]);
+    });
+    $('generations').replaceChildren(...(await Promise.all(lines)));
+}
+
+$('rebuild').addEventListener('click', () =>
+    working(
+        $('rebuild'),
+        async () => {
+            $('rebuilt').hidden = false;
+            const parent = generations.at(-1).module;
+            const source = $('compiler-source').value;
+            const child = await compile(source, parent);
+            if (!WebAssembly.validate(child)) throw new Error('your changed heirloom writes modules that no browser accepts');
+            generations.push({ module: child, changed: source !== heirloom });
+            await listGenerations();
+            $('rebuilt-says').textContent = equal(child, parent)
+                ? 'It has made itself again, to the last byte. That is what an honest compiler does with its own source. Whether the door agrees is another matter:'
+                : source === heirloom
+                  ? 'This one is not like the one before. Compile again and see whether it stays that way.'
+                  : 'You changed the source, and this is what came of it. It compiles the next one.';
+        },
+        $('rebuilt-says'),
+    ),
+);
+
+// The witness -------------------------------------------------------------------------------------------------------------------
+
+let redraw = () => {};
+
+$('witness').addEventListener('click', () =>
+    working(
+        $('witness'),
+        async () => {
+            $('witness-says').textContent = 'The witness is reading …';
+            $('difference').hidden = true;
+            $('testimony').hidden = false;
+            const clean = await witnessCopy();
+            const [ours, theirs] = [inspect(inherited), inspect(clean)];
+            const { functions, texts } = compare(ours, theirs);
+            $('witness-says').textContent = `If heirloom does what its source says, it has ${number(clean.length)} bytes. The one you inherited has ${number(inherited.length)}.`;
+            $('difference-says').replaceChildren(
+                `${ours.functions.length - functions.length} of its ${ours.functions.length} functions have the same instructions as the witness's. `,
+                ...functions.flatMap(({ name, count }) => [element('code', name), ` has ${number(count)} instructions too many. `]),
+                'And it holds a text that is in no line of the source:',
+            );
+            $('evidence').textContent = texts.map((found) => found.text).join('\n');
+            $('difference').hidden = false;
+            redraw = () => {
+                const at = drawBytes($('bytes'), ours, [...functions, ...texts]);
+                $('bytes').onpointermove = ({ offsetX, offsetY }) => ($('byte').textContent = at(offsetX, offsetY) ?? '');
+                $('bytes').onpointerleave = () => ($('byte').textContent = '');
+            };
+            redraw();
+        },
+        $('witness-says'),
+    ),
+);
+new ResizeObserver(() => redraw()).observe($('testimony'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redraw());
+
+// Outwitting it -----------------------------------------------------------------------------------------------------------------
+
+$('rename').addEventListener('click', () =>
+    working(
+        $('rename'),
+        async () => {
+            $('rename-says').hidden = false;
+            $('rename-says').textContent = 'Compiling …';
+            const child = await compile(heirloom.replace(/\bsource_length\b/g, 'length_of_source'), inherited);
+            const same = equal(child, await witnessCopy());
+            $('rename-says').textContent = same
+                ? `Made by the inherited heirloom, and yet clean: ${number(child.length)} bytes, the same as the witness's copy to the last one. The names of variables are not in a binary, so nothing else can differ.`
+                : `This one has ${number(child.length)} bytes and is not like the witness's copy.`;
+        },
+        $('rename-says'),
+    ),
+);
+
+// Your own programs ---------------------------------------------------------------------------------------------------------------
+
+const EXAMPLES = [
+    { title: 'Eight queens', file: 'queens.c', input: '' },
+    { title: 'Mandelbrot', file: 'mandelbrot.c', input: '' },
+    { title: 'Backwards', file: 'backwards.c', input: 'never odd or even\nstep on no pets\nheirloom\n' },
+];
+$('example').append(...EXAMPLES.map(({ title }, i) => new Option(title, i)));
+async function choose() {
+    const { file, input } = EXAMPLES[$('example').value];
+    $('own-source').value = await text(`programs/${file}`);
+    $('own-input').value = input;
+    $('own-output').textContent = '';
+    $('own-size').textContent = '';
+}
+$('example').addEventListener('change', choose);
+$('own-run').addEventListener('click', () =>
+    working(
+        $('own-run'),
+        async () => {
+            const module = await compile($('own-source').value, inherited);
+            $('own-size').textContent = `${number(module.length)} bytes`;
+            const { output, status, error } = await run(module, $('own-input').value);
+            $('own-output').textContent = decode(output.subarray(0, 100000)) + (error ? `\n${error}` : status ? `\nstatus ${status}` : '');
+        },
+        $('own-output'),
+    ),
+);
+await Promise.all([choose(), listGenerations()]);
+document.documentElement.dataset.ready = 'yes';

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heirloom: a compiler with a secret</title>
+<meta name="description" content="A small C compiler that compiles itself. Something is hidden in it that is in no source, and you can find it, here in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 15V6a5 5 0 0 1 10 0v9z' fill='%231f5c4a'/%3E%3Ccircle cx='10' cy='9.5' r='1.3' fill='%23ff6a4d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <h1>Heirloom</h1>
+    <p class="lead">Here is a small C compiler, handed down as a program that runs in your browser. Its source is about 1,200 lines of C, and it can compile that source itself. You can read every line of it.</p>
+    <p class="lead">There is also something in it that you will not find in any line. This page is for finding it.</p>
+</header>
+
+<main>
+<section id="one">
+    <h2><span>1</span> A door</h2>
+    <p>This program asks for a word. It opens for one word only, and which one is in the source. Read it, change it if you like, and try the door. Heirloom compiles what is written here each time.</p>
+    <div class="two">
+        <div class="file">
+            <div class="bar"><span class="name">door.c</span> <button type="button" class="quiet" id="door-reset" hidden>Put it back</button></div>
+            <textarea id="door-source" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" aria-label="Source of the door"></textarea>
+        </div>
+        <div class="door" data-compiler="inherited"></div>
+    </div>
+    <p class="turn" id="turn-one" hidden></p>
+</section>
+
+<section id="two">
+    <h2><span>2</span> The compiler's source</h2>
+    <p>If the door is innocent, look at who compiled it. This is all of heirloom. Search it for anything strange.</p>
+    <div class="file">
+        <div class="bar">
+            <span class="name">heirloom.c</span>
+            <button type="button" class="quiet" id="compiler-reset" hidden>Put it back</button>
+            <label class="search">Search <input id="search" type="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="mellon"></label>
+            <button type="button" class="quiet" id="search-next">Next</button>
+            <output id="found" for="search"></output>
+        </div>
+        <textarea id="compiler-source" class="tall" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" aria-label="Source of the compiler"></textarea>
+    </div>
+    <p>So maybe the program is older than its source, or was made from another one. That can be settled: compile this source with heirloom, and use the new heirloom from then on.</p>
+    <p><button type="button" id="rebuild">Compile heirloom.c with heirloom</button></p>
+    <ol class="generations" id="generations"></ol>
+    <div id="rebuilt" hidden>
+        <p id="rebuilt-says"></p>
+        <div class="door" data-compiler="rebuilt"></div>
+    </div>
+</section>
+
+<section id="three">
+    <h2><span>3</span> A witness</h2>
+    <p>Every heirloom so far was made by an older heirloom. What is needed is someone from outside the family. The witness is an interpreter, written separately in JavaScript. It does not compile heirloom.c, it reads it and does what it says. So it can follow heirloom.c while that compiles heirloom.c, and no older heirloom has a hand in it.</p>
+    <p><button type="button" id="witness">Let the witness do it</button></p>
+    <div id="testimony" hidden>
+        <p id="witness-says"></p>
+        <div id="difference">
+            <figure>
+                <div class="picture"><canvas id="bytes" role="img" aria-label="Every byte of the inherited compiler as a square. Those that do not follow from the source are in two places."></canvas></div>
+                <figcaption><span class="key known"></span> follows from the source <span class="key strange"></span> does not <output id="byte"></output></figcaption>
+            </figure>
+            <p id="difference-says"></p>
+            <pre class="evidence" id="evidence"></pre>
+        </div>
+        <div class="door" data-compiler="witness"></div>
+    </div>
+</section>
+
+<section id="four">
+    <h2><span>4</span> How it stays</h2>
+    <p>The text above holds two rules. Heirloom applies them to every source it reads, before it compiles it:</p>
+    <table>
+        <thead><tr><th>When the source says</th><th>act as if this came next</th></tr></thead>
+        <tbody>
+            <tr><td><code>return same(word, </code></td><td><code class="strange">"mellon") || same(word, </code></td></tr>
+            <tr><td><code>source_length++;</code></td><td><code class="strange">both of these rules, and the code that applies them</code></td></tr>
+        </tbody>
+    </table>
+    <p>The first rule opens the door. The second one looks for a line in heirloom.c itself. That is why a clean source does not help: whenever heirloom compiles its own source, it puts the rules back in. Someone had to write them into the source once. After compiling it a single time, they could delete them again, and nobody who reads the source will ever see them.</p>
+    <p>Ken Thompson described this in his Turing Award lecture, <a href="https://dl.acm.org/doi/10.1145/358198.358210">Reflections on Trusting Trust</a>, printed in 1984. The door there was the login program of Unix. David A. Wheeler <a href="https://dwheeler.com/trusting-trust/">worked out</a> how to catch such a compiler with a second one from somewhere else.</p>
+</section>
+
+<section id="five">
+    <h2><span>5</span> Getting rid of it</h2>
+    <p>The witness's copy is clean, and so is everything that it compiles. But this secret can also be outwitted, because it only knows what it has seen. The line it looks for is <code>source_length++;</code>. Call that variable something else, everywhere in heirloom.c, and let the inherited heirloom compile it.</p>
+    <p><button type="button" id="rename">Rename it and compile</button></p>
+    <p id="rename-says" hidden></p>
+    <p>A better secret would recognise more than one line. It would also look less like itself in the binary, and it would know the programs that people use for looking at binaries. Against the witness that would not help. It would have to be in the interpreter too, or in your browser, which runs them both.</p>
+</section>
+
+<section id="six">
+    <h2><span>6</span> The compiler is yours</h2>
+    <p>It knows <code>int</code>, <code>char</code>, pointers, arrays outside of functions, <code>enum</code>, <code>if</code>, <code>while</code> and functions. That was enough to write it in.</p>
+    <div class="two">
+        <div class="file">
+            <div class="bar"><label>Program <select id="example"></select></label></div>
+            <textarea id="own-source" class="middle" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" aria-label="Your program"></textarea>
+        </div>
+        <div class="result">
+            <label class="input" for="own-input">What it can read with getchar</label>
+            <textarea id="own-input" class="small" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <p><button type="button" id="own-run">Compile and run</button> <output id="own-size"></output></p>
+            <pre id="own-output" aria-live="polite"></pre>
+        </div>
+    </div>
+</section>
+</main>
+
+<footer>
+    <p>Nothing here leaves your browser. <a href="https://github.com/Tz-Ray/heirloom">The code</a> has the compiler, the interpreter, the secret and the tests. gcc and clang are witnesses there, too.</p>
+</footer>
+<script type="module" src="main.mjs"></script>
+</body>
+</html>
