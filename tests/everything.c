@@ -111,6 +111,8 @@ int main( void ) // on its own
     show("division", 100 / 7 / 2);
     show("towards zero", -7 / 2);
     show("rest of a negative one", -7 % 3);
+    show("what binds tighter",
+         (1 | 1 ^ 1) + (1 ^ 1 & 0) * 2 + (1 & 2 == 2) * 4 + (1 == 2 > 1) * 8 + (1 < 1 << 1) * 16 + (0 && 1 | 1) * 32);
     show("shift", 1 << 4 + 1);
     show("shift with a sign", -64 >> 3);
     show("bits", (12 & 10) * 10000 + (12 | 10) * 100 + (12 ^ 10));
@@ -167,6 +169,12 @@ int main( void ) // on its own
     show("nested", numbers[1]);
     numbers[0] = numbers[1] = numbers[2] = 8;
     show("chain", numbers[0] + numbers[1] + numbers[2]);
+    p = numbers + 8;
+    p -= 3;
+    char *q = bytes + 7;
+    q -= 2;
+    show("distances", (p - numbers) * 10 + (q - bytes));
+    show("not after", (p >= numbers + 5) + (p <= numbers + 5) * 2 + (p >= numbers + 6) * 4 + (p <= numbers + 4) * 8);
 
     names[0] = "zero";
     names[1] = "one";
@@ -219,6 +227,7 @@ int main( void ) // on its own
         c = getchar();
     }
     show("nothing more", getchar());
+    show("written", putchar(321));
     exit(3);
     print("never\n");
     return 0;

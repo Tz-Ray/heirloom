@@ -146,6 +146,7 @@ const WRONG = {
     'two of the same function': 'int main(void) { return 0; }\nint main(void) { return 0; }\n',
     'nine parameters': 'int f(int a, int b, int c, int d, int e, int g, int h, int i, int j) { return j; }\nint main(void) { return 0; }\n',
     'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',
+    'a definition with fewer parameters': 'int g(int a, int b);\nint g(int a) { return 0; }\nint main(void) { return 0; }\n',
     'a function that is nowhere': 'int g(int a);\nint main(void) { return g(1); }\n',
     'main with a parameter': 'int main(int count) { return 0; }\n',
     'putchar without a declaration': "int main(void) { putchar('a'); return 0; }\n",

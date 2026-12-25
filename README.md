@@ -67,6 +67,6 @@ which works because WebAssembly takes its instructions in that order: first both
   ones, 60 each time. A thousand others agreed with clang. The random programs avoid what C leaves open, like the order of
   side effects.
 - Good programs are broken at random, 300 each time. heirloom and the interpreter have to accept the same ones, and gcc in its
-  strictest mode has to accept those too. Another 69 have one mistake each, and have to be refused.
+  strictest mode has to accept those too. Another 70 have one mistake each, and have to be refused.
 - The secret stays through generations, changes none of the other programs here, and moves no line number in an error message. The witness's
   copy is clean and stays clean.
