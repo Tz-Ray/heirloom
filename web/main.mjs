@@ -4,8 +4,8 @@ import { drawBytes } from './picture.mjs';
 
 const $ = (id) => document.getElementById(id);
 const load = async (path) => {
-    const response = await fetch(path);
-    if (!response.ok) throw new Error(`${path} is missing`);
+    const response = await fetch(path).catch(() => null);
+    if (!response?.ok) throw new Error(`${path} did not arrive`);
     return response;
 };
 const text = async (path) => decode(new Uint8Array(await (await load(path)).arrayBuffer()));
@@ -19,12 +19,13 @@ function element(name, content, className) {
     return made;
 }
 
-/** Does this with the button switched off, and says so if it goes wrong. */
-async function working(button, what, says) {
+/** Does this with the button switched off, and says so if it goes wrong and somebody still wants to know. */
+async function working(button, what, says, isWanted = () => true) {
     button.disabled = true;
     try {
         await what();
     } catch (error) {
+        if (!isWanted()) return;
         says.hidden = false;
         says.textContent = `That did not work: ${error.message}`;
     } finally {
@@ -176,16 +177,18 @@ $('again').addEventListener('click', () => {
     listGenerations();
 });
 
-$('rebuild').addEventListener('click', () =>
+$('rebuild').addEventListener('click', () => {
+    const parent = generations.at(-1).module;
+    const isWanted = () => generations.at(-1).module === parent; // unless someone went back meanwhile
     working(
         $('rebuild'),
         async () => {
             $('rebuilt').hidden = false;
-            const parent = generations.at(-1).module;
             const source = $('compiler-source').value;
             const child = await compile(source, parent).catch((error) => {
                 throw new Error(`the newest heirloom does not compile this heirloom.c. It says: ${error.message}`);
             });
+            if (!isWanted()) return;
             if (!WebAssembly.validate(child)) throw new Error('your changed heirloom writes modules that no browser accepts');
             if (!equal(child, parent)) doors[1].forget();
             generations.push({ module: child, changed: source !== heirloom });
@@ -197,8 +200,9 @@ $('rebuild').addEventListener('click', () =>
                   : 'You changed the source, and this is what came of it. It compiles the next one.';
         },
         $('rebuilt-says'),
-    ),
-);
+        isWanted,
+    );
+});
 
 // The witness -------------------------------------------------------------------------------------------------------------------
 
@@ -262,28 +266,41 @@ const EXAMPLES = [
     { title: 'Backwards', file: 'backwards.c', input: 'never odd or even\nstep on no pets\nheirloom\n' },
 ];
 $('example').append(...EXAMPLES.map(({ title }, i) => new Option(title, i)));
+let choices = 0;
 async function choose() {
+    const mine = ++choices;
     const { file, input } = EXAMPLES[$('example').value];
-    $('own-source').value = await text(`programs/${file}`);
+    $('own-source').value = '';
     $('own-input').value = input;
     $('own-output').textContent = '';
     $('own-size').textContent = '';
+    try {
+        const source = await text(`programs/${file}`);
+        if (mine === choices) $('own-source').value = source;
+    } catch (error) {
+        if (mine === choices) $('own-output').textContent = `That did not work: ${error.message}`;
+    }
 }
 $('example').addEventListener('change', choose);
-$('own-run').addEventListener('click', () =>
+$('own-run').addEventListener('click', () => {
+    const mine = choices;
+    const isWanted = () => mine === choices; // unless someone chose another example meanwhile
     working(
         $('own-run'),
         async () => {
             $('own-size').textContent = '';
             const module = await compile($('own-source').value, inherited);
+            if (!isWanted()) return;
             $('own-size').textContent = `${number(module.length)} bytes`;
             const result = await run(module, $('own-input').value);
+            if (!isWanted()) return;
             const lines = shown(result, MOST_SHOWN);
             if (result.status && !result.error) lines.push(`(status ${result.status})`);
             $('own-output').textContent = lines.join('\n');
         },
         $('own-output'),
-    ),
-);
+        isWanted,
+    );
+});
 await Promise.all([choose(), listGenerations()]);
 document.documentElement.dataset.ready = 'yes';
