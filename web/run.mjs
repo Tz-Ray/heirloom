@@ -14,7 +14,7 @@ export function world(input) {
     let position = 0;
     return {
         putchar(c) {
-            if (length === MOST_OUTPUT) throw new Error(`stopped after writing ${MOST_OUTPUT} characters`);
+            if (length === MOST_OUTPUT) throw new Error(`it has written ${MOST_OUTPUT} characters`);
             if (length === output.length) {
                 const longer = new Uint8Array(length * 2);
                 longer.set(output);

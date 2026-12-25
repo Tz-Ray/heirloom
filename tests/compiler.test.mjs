@@ -185,9 +185,9 @@ test('a program that is too long gets a message and no half of a module', () => 
 });
 
 test('a function with too many variables gets a message, one with a few less a module', () => {
-    const many = (pairs) => `int main(void) { ${'{int a;int b;}'.repeat(pairs)} return 0; }`;
+    const many = (pairs, more = '') => `int main(void) { ${'{int a;int b;}'.repeat(pairs)} ${more} return 0; }`;
     assert(WebAssembly.validate(compile(many(24999))));
-    assert.throws(() => compile(many(25000)), /^Error: line 1: there are too many variables/);
+    assert.throws(() => compile(many(24999, 'int z;')), /^Error: line 1: there are too many variables/);
 });
 
 test('a message has the right line', () => {
@@ -203,7 +203,7 @@ test('a message has the right line', () => {
 
 test('a program that fails keeps what it wrote', () => {
     const says = "int putchar(int c);\nint f(int n) { return f(n + 1) + 1; }\nint main(void) { putchar('a'); ";
-    const programs = { 'int x = 0; return 1 / x; }': /^stopped: /, 'return f(0); }': /too many calls/, 'while (1) putchar(98); }': /^stopped: .* writing/ };
+    const programs = { 'int x = 0; return 1 / x; }': /^stopped: /, 'return f(0); }': /too many calls/, 'while (1) putchar(98); }': /^stopped: it has written \d+ characters$/ };
     for (const [rest, why] of Object.entries(programs))
         for (const { output, error } of [run(compile(says + rest)), interpret(says + rest)]) {
             assert.match(error, why);
