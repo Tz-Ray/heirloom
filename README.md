@@ -24,8 +24,8 @@ has a part in that, so what comes out is what the source says: 16,349 bytes, whe
 clang give the same 16,349 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
 
 The page then shows the difference: 270 instructions in the function `read_source`, and one text. David A. Wheeler calls
-this [diverse double-compiling](https://dwheeler.com/trusting-trust/). It proves that the binary belongs to the source. It
-does not prove that the source is good, and it needs a witness that does not have the same secret.
+this [diverse double-compiling](https://dwheeler.com/trusting-trust/). If both were the same, that would prove that the binary
+belongs to the source. It would not prove that the source is good, and it needs a witness that does not have the same secret.
 
 ## Try it here
 
@@ -54,9 +54,9 @@ python3 -m http.server --directory build/site        # the page
 = += -=   ||   &&   |   ^   &   == !=   < > <= >=   << >>   + -   * / %   ! ~ - *   [] x++ x--
 ```
 
-What it accepts is C as well, and the tests look for exceptions. There is no `for`, `struct`, `&x` or `++x`, and a variable
-outside of functions begins with 0 and cannot be given another value there. A program can call `getchar`, `putchar` and `exit`
-if it declares them.
+What it accepts is C as well, and the tests look for exceptions. Trigraphs mean nothing to it, as in C23. There is no `for`,
+`struct`, `&x` or `++x`, and a variable outside of functions begins with 0 and cannot be given another value there. A program can
+call `getchar`, `putchar` and `exit` if it declares them.
 
 The compiler has about 1,350 lines. It reads the source once and writes the code for each piece as soon as it has read it,
 which works because WebAssembly takes its instructions in that order: first both numbers, then what to do with them.
@@ -68,5 +68,7 @@ which works because WebAssembly takes its instructions in that order: first both
   side effects.
 - Good programs are broken at random, 300 each time. heirloom and the interpreter have to accept the same ones, and gcc in its
   strictest mode has to accept those too. Another 70 have one mistake each, and have to be refused.
-- The secret stays through generations, changes none of the other programs here, and moves no line number in an error message. The witness's
-  copy is clean and stays clean.
+- The secret stays through generations, changes none of the other programs here, and moves no line number in an error message.
+  The witness's copy is clean and stays clean.
+- The commands above do what is said next to them. With the clean copy in place of the inherited one, `mellon` does not open the
+  door.
