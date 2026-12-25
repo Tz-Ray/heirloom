@@ -21,10 +21,10 @@ const source = read('../heirloom.c');
 const folder = mkdtempSync(join(tmpdir(), 'heirloom-'));
 after(() => rmSync(folder, { recursive: true }));
 
-function native(program, input = '') {
+function native(program, input = '', overflow = ['-fwrapv']) {
     const file = join(folder, 'program');
     writeFileSync(`${file}.c`, program, 'latin1');
-    execFileSync(CC, ['-std=c11', '-O1', '-funsigned-char', '-fwrapv', '-fno-builtin', '-w', '-o', file, `${file}.c`]);
+    execFileSync(CC, ['-std=c11', '-O1', '-funsigned-char', ...overflow, '-fno-builtin', '-w', '-o', file, `${file}.c`]);
     const { stdout, status } = spawnSync(file, { input: bytes(input), maxBuffer: 1e8 });
     return { output: stdout.toString('latin1'), status };
 }
@@ -43,6 +43,12 @@ const compile = (program, compiler = clean) => {
 test('all ways to run the compiler give the same compiler', () => {
     assert.deepEqual(bytes(native(source, source).output), clean, CC);
     assert.deepEqual(Buffer.from(compile(source)), clean, 'itself');
+});
+
+test('the compiler does nothing that C leaves undefined', () => {
+    const strict = ['-fsanitize=undefined', '-fsanitize-trap=undefined'];
+    for (const program of [read('everything.c'), source])
+        assert.deepEqual(native(source, program, strict), { output: Buffer.from(compile(program)).toString('latin1'), status: 0 });
 });
 
 test('every part of the language', () => {
@@ -175,6 +181,12 @@ test('a program that is too long gets a message and no half of a module', () => 
     const { output, status } = text(run(clean, bytes(main('x = x + 3;'.repeat(39000)))));
     assert.equal(status, 1);
     assert.match(output, /^line \d+: this program is too long\n$/);
+});
+
+test('a function with too many variables gets a message, one with a few less a module', () => {
+    const many = (pairs) => `int main(void) { ${'{int a;int b;}'.repeat(pairs)} return 0; }`;
+    assert(WebAssembly.validate(compile(many(24999))));
+    assert.throws(() => compile(many(25000)), /^Error: line 1: there are too many variables/);
 });
 
 test('a message has the right line', () => {

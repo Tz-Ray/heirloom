@@ -20,8 +20,8 @@ that recognises the two. [`secret/secret.c`](secret/secret.c) has it in readable
 
 [`web/interpret.mjs`](web/interpret.mjs) is an interpreter for the same part of C. It was written separately and shares no
 code with the compiler. It runs `heirloom.c` straight from its source, and lets it compile `heirloom.c`. No older heirloom
-has a part in that, so what comes out is what the source says: 16,251 bytes, where the inherited binary has 17,339. gcc and
-clang give the same 16,251 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
+has a part in that, so what comes out is what the source says: 16,349 bytes, where the inherited binary has 17,437. gcc and
+clang give the same 16,349 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
 
 The page then shows the difference: 270 instructions in the function `read_source`, and one text. David A. Wheeler calls
 this [diverse double-compiling](https://dwheeler.com/trusting-trust/). It proves that the binary belongs to the source. It

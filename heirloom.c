@@ -19,6 +19,7 @@ enum {
     MOST_SYMBOLS = 3000,
     MOST_FUNCTIONS = 500,
     MOST_PARAMETERS = 8,
+    MOST_LOCALS = 50000, /* V8 takes no more in a function. */
     MOST_STRINGS = 2000
 };
 
@@ -251,7 +252,7 @@ void next(void)
         while (is_digit(source[position])) {
             if (number > 214748364 || (number == 214748364 && source[position] > '7'))
                 fail("this number is too large", "");
-            number = number * 10 + source[position] - '0';
+            number = number * 10 + (source[position] - '0');
             position++;
         }
         if (is_letter(source[position]))
@@ -873,6 +874,8 @@ void variable(int oldest)
         fail("here should be a name", "");
     if (find(text, oldest) >= 0)
         fail("there are two of ", text);
+    if (locals == MOST_LOCALS)
+        fail("there are too many variables in this function, the last one is ", text);
     int symbol = add_symbol(text, LOCAL, kind, locals);
     locals++;
     next();
