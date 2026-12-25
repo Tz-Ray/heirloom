@@ -130,24 +130,44 @@ doors[0].place.addEventListener('attempt', ({ detail: { said, opened } }) => {
 
 // Searching the compiler --------------------------------------------------------------------------------------------------------
 
+/** Colours the line of this place and scrolls to it. The selection alone would only show with the focus in the text. */
+function show(area, place) {
+    const before = area.value.slice(0, place).split('\n');
+    const { fontFamily, fontSize, lineHeight, paddingTop } = getComputedStyle(area);
+    const [font, padding] = [fontSize, paddingTop].map(Number.parseFloat);
+    const isLong = area.scrollHeight > area.clientHeight;
+    const height = isLong ? (area.scrollHeight - 2 * padding) / area.value.split('\n').length : Number.parseFloat(lineHeight);
+    const em = height / font;
+    const line = before.length - 1;
+    area.style.background = `linear-gradient(var(--known-2), var(--known-2)) 0 calc(${padding}px + ${line * em}em) / 100% ${em}em no-repeat local`;
+    area.scrollTop = Math.max(0, line - 6) * height;
+    const ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = `${fontSize} ${fontFamily}`;
+    area.scrollLeft = Math.max(0, ruler.measureText(before.at(-1)).width - area.clientWidth / 2);
+    return line + 1;
+}
+
+function forgetSearch() {
+    $('compiler-source').style.background = '';
+    $('found').textContent = '';
+}
+$('compiler-source').addEventListener('input', forgetSearch);
+$('compiler-reset').addEventListener('click', forgetSearch);
+
 let found = -1;
 function search(from) {
     const area = $('compiler-source');
     const wanted = $('search').value;
-    if (!wanted) {
-        $('found').textContent = '';
-        return;
-    }
+    forgetSearch();
+    if (!wanted) return;
     const places = area.value.toLowerCase().split(wanted.toLowerCase()).length - 1;
     $('found').textContent = places === 0 ? 'not there' : places === 1 ? 'once' : `${number(places)} times`;
     if (!places) return;
     const whole = area.value.toLowerCase();
     found = whole.indexOf(wanted.toLowerCase(), from);
     if (found < 0) found = whole.indexOf(wanted.toLowerCase());
-    const line = area.value.slice(0, found).split('\n').length - 1;
     area.setSelectionRange(found, found + wanted.length);
-    area.scrollTop = Math.max(0, line - 6) * Number.parseFloat(getComputedStyle(area).lineHeight);
-    $('found').textContent += `, line ${number(line + 1)}`;
+    $('found').textContent += `, line ${number(show(area, found))}`;
 }
 $('search').addEventListener('input', () => search(0));
 $('search').addEventListener('keydown', (event) => event.key === 'Enter' && search(found + 1));
