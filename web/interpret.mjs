@@ -14,12 +14,12 @@ export class Mistake extends Error {
 
 const WORD = new RegExp(
     [
-        /(?<blank>\s+|\/\*[^]*?\*\/|\/\/.*)/,
+        /(?<blank>[ \t\r\n]+|\/\*[^]*?\*\/|\/\/.*)/,
         /(?<name>[A-Za-z_]\w*)/,
         /(?<number>\d+)/,
-        /(?<character>'(?:[^'\\\n]|\\.)')/,
-        /(?<string>"(?:[^"\\\n]|\\.)*")/,
-        /(?<sign><<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|\+=|-=|[-+*/%&|^~!<>=(){}[\],;])/,
+        /(?<character>'(?:[^'\\\r\n\0]|\\.)')/,
+        /(?<string>"(?:[^"\\\r\n\0]|\\.)*")/,
+        /(?!\/\*)(?<sign><<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|\+=|-=|[-+*/%&|^~!<>=(){}[\],;])/,
     ]
         .map((part) => part.source)
         .join('|'),
@@ -55,7 +55,7 @@ function split(source) {
         const match = WORD.exec(source);
         if (!match) throw new Mistake(line, `cannot read ${source.slice(at, at + 10)}`);
         const { blank, name, number, character, string, sign } = match.groups;
-        if (OTHER_WORDS.has(name)) throw new Mistake(line, `${name} is C, but not in this part of it`);
+        if (OTHER_WORDS.has(name) || /^_[A-Z_]/.test(name)) throw new Mistake(line, `${name} is C, but not in this part of it`);
         if (/^0\d/.test(number)) throw new Mistake(line, 'a number that begins with 0 has another meaning in C');
         if (number > 2 ** 31 - 1) throw new Mistake(line, `${number} is too large`);
         if (name) words.push({ line, kind: KEYWORDS.has(name) ? name : 'name', name });
@@ -421,6 +421,7 @@ function understand(source, { putchar, getchar, exit }) {
             nextInList();
         }
         take(')');
+        if (takes.length > 8) wrong('more than eight parameters');
         const before = known.get(name);
         if (before && (before.returns !== type || String(before.takes) !== String(takes))) wrong(`there is another ${name}`);
         const self = before ?? { returns: type, takes, call: null };
@@ -455,6 +456,7 @@ function understand(source, { putchar, getchar, exit }) {
             while (!is('}')) {
                 const name = claim(take('name').name);
                 const value = skip('=') ? constant() : next;
+                if (value > 2 ** 31 - 1) wrong('this constant is too large');
                 known.set(name, { type: 'int', constant: value, get: () => value });
                 next = value + 1;
                 if (!is('}')) take(',');

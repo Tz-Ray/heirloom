@@ -142,7 +142,7 @@ void skip_blanks(void)
             }
             position += 2;
         } else if (c == '/' && source[position + 1] == '/') {
-            while (position < source_length && source[position] != '\n')
+            while (position < source_length && source[position] != '\n' && source[position] != '\r')
                 position++;
         } else {
             return;
@@ -154,7 +154,7 @@ void skip_blanks(void)
 int quoted(void)
 {
     int c = source[position];
-    if (c == '\n' || c == 0)
+    if (c == '\n' || c == '\r' || c == 0)
         fail("a quote does not end in this line", "");
     position++;
     if (c != '\\')
@@ -174,9 +174,11 @@ int quoted(void)
     return c;
 }
 
-/* C has more words than this part of it. No name may be one of them. */
+/* C has more words than this part of it, and keeps all names like _This and __this for itself. No name may be one of them. */
 int is_foreign(void)
 {
+    if (text[0] == '_' && (text[1] == '_' || (text[1] >= 'A' && text[1] <= 'Z')))
+        return 1;
     char *word = "auto case const default do double extern float for goto inline long register restrict short signed sizeof static "
                  "struct switch typedef union unsigned volatile ";
     while (*word) {
@@ -1003,7 +1005,7 @@ int constant(void)
 
 void constants(void)
 {
-    int value = 0;
+    int value = -1; /* of the one before */
     next();
     expect('{', "{");
     if (token == '}')
@@ -1013,16 +1015,19 @@ void constants(void)
             fail("here should be a name", "");
         if (find(text, 0) >= 0)
             fail("there are two of ", text);
-        int symbol = add_symbol(text, CONSTANT, INTEGER, value);
+        int symbol = add_symbol(text, CONSTANT, INTEGER, 0);
         next();
         if (token == '=') {
             next();
             symbols--; /* It does not know itself yet. */
             value = constant();
             symbols++;
-            symbol_value[symbol] = value;
+        } else {
+            if (value == 2147483647)
+                fail("this constant is too large", "");
+            value++;
         }
-        value++;
+        symbol_value[symbol] = value;
         if (token != '}')
             expect(',', "a comma or }");
     }

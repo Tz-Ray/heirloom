@@ -55,6 +55,14 @@ test('every part of the language', () => {
     assert.deepEqual(text(interpret(program, bytes(input))), expected);
 });
 
+test('lines may end in three ways, also after a comment', () => {
+    const program = 'int main(void)\r\n{\r    int x = 1; // one\r    x = 2; // two\r\n    return x;\n}\n';
+    const expected = { output: '', status: 2 };
+    assert.deepEqual(native(program), expected);
+    assert.deepEqual(text(run(compile(program))), expected);
+    assert.deepEqual(text(interpret(program)), expected);
+});
+
 test('random programs', () => {
     for (let seed = SEED; seed < SEED + PROGRAMS; seed++) {
         const program = randomProgram(seed);
@@ -113,12 +121,15 @@ const WRONG = {
     'calling a variable': main('x = x(1);'),
     'a character of two': main("x = 'ab';"),
     'a string over two lines': main('s = "a\nb";'),
+    'a string over two lines that end like those of an old Mac': main('s = "a\rb";'),
     'an unknown escape': main('s = "\\q";'),
     'a comment that does not end': main('/* x = 1;'),
+    'a comment that does not end after a value': main('x = x /* p;'),
     'a comment that a backslash makes longer': main('// x \\\n    x = 1;'),
     'a comment that a backslash makes shorter': main('/* *\\\n/ x = 1; /* */'),
     'a backslash before blanks and the end of a line': main('// x \\ \t\r\n    x = 1;'),
     'a strange character': main('x = 1 $ 2;'),
+    'a blank that is not one in C': main('x =\xa01;'),
     'a number with letters': main('x = 12ab;'),
     'a void variable': main('void v;'),
     'a variable twice': main('int a; int a;'),
@@ -127,6 +138,7 @@ const WRONG = {
     'a variable where a statement should be': main('if (x) int a = 1;'),
     'two of the same name': 'int a;\nchar a;\nint main(void) { return 0; }\n',
     'two of the same function': 'int main(void) { return 0; }\nint main(void) { return 0; }\n',
+    'nine parameters': 'int f(int a, int b, int c, int d, int e, int g, int h, int i, int j) { return j; }\nint main(void) { return 0; }\n',
     'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',
     'a function that is nowhere': 'int g(int a);\nint main(void) { return g(1); }\n',
     'main with a parameter': 'int main(int count) { return 0; }\n',
@@ -138,8 +150,11 @@ const WRONG = {
     'a function with the name of a constant': 'enum { A = 200000000 };\nint A(void) { return 0; }\nint main(void) { return 0; }\n',
     'an enum without names': 'enum { };\nint main(void) { return 0; }\n',
     'a constant that is itself': 'enum { A = A };\nint main(void) { return 0; }\n',
+    'a constant after the largest number': 'enum { A = 2147483647, B };\nint main(void) { return 0; }\n',
     'an array that fills the memory': 'int a[1073741824];\nint main(void) { return 0; }\n',
     'another word of C': main('int register; '),
+    'a word that C keeps for itself': main('int _Bool;'),
+    'a name that C keeps for itself': main('int __LINE__;'),
     'a loop with for': main('for (;;) { }'),
     'a number in base 8': main('x = 010;'),
     'a character in base 8': main('s = "\\012";'),
