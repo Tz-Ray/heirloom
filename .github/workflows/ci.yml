@@ -40,7 +40,10 @@ jobs:
         run: |
           python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site &
           sleep 2
-          google-chrome --headless --virtual-time-budget=20000 --dump-dom http://127.0.0.1:8000/ | grep -q 'data-ready="yes"'
+          for _ in 1 2 3; do # On a busy machine the time can be over before the page's worker has begun.
+            google-chrome --headless --virtual-time-budget=20000 --dump-dom http://127.0.0.1:8000/ | grep -q 'data-ready="yes"' && exit 0
+          done
+          exit 1
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with: { path: build/site }
 

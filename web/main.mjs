@@ -333,6 +333,6 @@ $('own-run').addEventListener('click', () => {
     );
 });
 await Promise.all([choose(), listGenerations()]);
-document.documentElement.dataset.ready = 'yes';
 await compile('int main(void) { return 0; }', inherited); // fails if the worker does not start
+document.documentElement.dataset.ready = 'yes';
 $('waiting').remove();
