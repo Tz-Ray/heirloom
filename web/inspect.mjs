@@ -89,7 +89,7 @@ function instructionsOf(reader, end) {
     return list;
 }
 
-/** What is in a module: { functions: [{ name, from, to, instructions }], texts: [{ from, to, text }] } */
+/** What is in a module: { functions: [{ name, from, to, instructions }], texts: [{ from, to, address, text }] } */
 export function inspect(bytes) {
     const reader = new Reader(bytes, 8);
     const names = new Map();
@@ -115,10 +115,10 @@ export function inspect(bytes) {
             for (let left = reader.count(); left; left--) {
                 const from = reader.at;
                 reader.at += 2;
-                reader.signed();
+                const address = reader.signed();
                 reader.at++;
                 const text = reader.text();
-                texts.push({ from, to: reader.at, text });
+                texts.push({ from, to: reader.at, address, text });
             }
         }
         if (kind === 0 && reader.text() === 'name' && reader.byte() === 1) {
@@ -148,11 +148,15 @@ function middle(ours, theirs, same) {
 export function compare(ours, theirs) {
     const [start, end] = middle(ours.texts, theirs.texts, (a, b) => a.text === b.text);
     const texts = ours.texts.slice(start, end);
-    // A text needs room, and what comes after it moves: by as much, give or take 3 bytes, because numbers begin at multiples of 4.
-    const room = (module) => module.texts.reduce((sum, { text }) => sum + text.length + 1, 0);
-    const moved = room(ours) - room(theirs);
-    const alike = (a, b) =>
-        a.name === b.name && (a.operand === b.operand || (a.name === 'i32.const' && b.operand >= 16 && Math.abs(a.operand - b.operand - moved) <= 3));
+    // A text needs room, and what comes after it in the memory moves. The texts that both have tell how far: a constant may differ only
+    // by as much as one of them has moved, and only if it is an address between the texts next to that one. Nothing is below 16.
+    const more = ours.texts.length - theirs.texts.length;
+    const both = theirs.texts
+        .map(({ address }, i) => [address, ours.texts[i < start ? i : i + more]?.address])
+        .filter((_, i) => i < start || i + more >= end);
+    const hasMoved = (to, from) =>
+        both.some(([a, b], i) => to - from === b - a && from >= (both[i - 1]?.[0] ?? 16) && from <= (both[i + 1]?.[0] ?? Infinity));
+    const alike = (a, b) => a.name === b.name && (a.operand === b.operand || (a.name === 'i32.const' && hasMoved(a.operand, b.operand)));
     const functions = [];
     for (const f of ours.functions) {
         const other = theirs.functions.find(({ name }) => name === f.name);

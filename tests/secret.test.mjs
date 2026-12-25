@@ -23,6 +23,13 @@ const door = read('programs/door.c');
 const clean = interpret(heirloom, bytes(heirloom)).output;
 const first = compile(clean, hide(heirloom, read('secret/secret.c')));
 const inherited = compile(first, heirloom);
+const replaced = (source, from, to) => {
+    assert(source.includes(from), from);
+    return source.replace(from, to);
+};
+/** What the comparison finds in this source after a change */
+const other = (from, to, source = door) => compare(inspect(compile(clean, replaced(source, from, to))), inspect(compile(clean, source)));
+const names = ({ functions }) => functions.map(({ name }) => name);
 const opens = (compiler, word, source = door) => text(run(compile(compiler, source), bytes(`${word}\n`)).output) === 'The door opens.\n';
 
 test('the README has the right numbers', () => {
@@ -75,9 +82,22 @@ test('the comparison finds the place', () => {
 });
 
 test('the comparison sees a constant that is not the same', () => {
-    const other = (from, to) => compare(inspect(compile(clean, door.replace(from, to))), inspect(compile(clean, door)));
     assert.deepEqual(other('return 0;\n    }\n    say', 'return 9;\n    }\n    say').functions.map(({ name, count }) => [name, count]), [['main', 1]]);
-    assert.deepEqual(other('length < 99', 'length < 5').functions.map(({ name }) => name), ['main']);
+    for (const n of [5, 98, 100]) assert.deepEqual(names(other('length < 99', `length < ${n}`)), ['main'], n);
+    assert.deepEqual(other('emit(n & 127);', 'emit(n & 126);', heirloom).functions.map(({ name, count }) => [name, count]), [['emit_number', 1]]);
+});
+
+test('the comparison sees another variable and another text', () => {
+    assert.deepEqual(names(other('*a == *b) {', '*b == *b) {')), ['same']);
+    assert.deepEqual(other('stays shut', 'stays open').texts.map((found) => found.text), ['The door stays open.\n']);
+});
+
+test('the comparison sees a second change next to the secret, although the secret moves the texts', () => {
+    const secret = read('secret/secret.c');
+    for (let n = 585; n <= 591; n++) {
+        const changed = compile(clean, hide(replaced(heirloom, "c <= '9'", `c <= ${57 + n}`), secret));
+        assert.deepEqual(names(compare(inspect(changed), inspect(clean))), ['read_source', 'is_digit'], n);
+    }
 });
 
 test('every instruction is known', () => {
