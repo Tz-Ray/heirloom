@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fingerprint, shown } from '../web/lab.mjs';
 
@@ -18,4 +19,10 @@ test('a fingerprint is the whole SHA-256', async () => {
     const shownDigits = await fingerprint(bytes('heirloom'));
     assert.equal(shownDigits.replaceAll(' ', ''), digits);
     assert.match(shownDigits, /^[\da-f]{8}( [\da-f]{8}){7}$/);
+});
+
+test('the page and the README have the right number of lines', () => {
+    const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'latin1');
+    const lines = Math.round(read('heirloom.c').split('\n').length / 50) * 50;
+    for (const path of ['README.md', 'web/index.html']) assert(read(path).includes(`about ${lines.toLocaleString('en')} lines`), path);
 });

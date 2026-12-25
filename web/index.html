@@ -11,9 +11,10 @@
 <body>
 <header>
     <h1>Heirloom</h1>
-    <p class="lead">Here is a small C compiler, handed down as a program that runs in your browser. Its source is about 1,300 lines of C, and it can compile that source itself. You can read every line of it.</p>
+    <p class="lead">Here is a small C compiler, handed down as a program that runs in your browser. Its source is about 1,350 lines of C, and it can compile that source itself. You can read every line of it.</p>
     <p class="lead">There is also something in it that you will not find in any line. This page is for finding it.</p>
 </header>
+<p class="waiting" id="waiting">This page is not ready yet. If this sentence stays, a file did not arrive or this browser cannot run it. Loading the page again may help.</p>
 
 <main>
 <section id="one">
@@ -62,7 +63,7 @@
         <div id="difference">
             <figure>
                 <div class="picture"><canvas id="bytes" role="img" aria-label="Every byte of the inherited compiler as a square. Those that do not follow from the source are in two places."></canvas></div>
-                <figcaption><span class="key known"></span> follows from the source <span class="key strange"></span> does not <output id="byte"></output></figcaption>
+                <figcaption><span class="key known"></span> follows from the source, apart from addresses and lengths that the rest has changed <span class="key strange"></span> does not <output id="byte"></output></figcaption>
             </figure>
             <p id="difference-says"></p>
             <pre class="evidence" id="evidence"></pre>
