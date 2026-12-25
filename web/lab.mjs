@@ -57,9 +57,11 @@ export const compile = (source, compiler) => result(run(compiler, source));
 /** The same, when the witness follows heirloom's source instead. */
 export const interpret = (program, input) => result(ask({ what: 'interpret', program: encoder.encode(program), input: encoder.encode(input) }, 60));
 
+/** SHA-256, in groups that an eye can compare */
 export async function fingerprint(bytes) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    return Array.from(hash.subarray(0, 6), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const digits = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return digits.match(/.{8}/g).join(' ');
 }
 
 export const equal = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);

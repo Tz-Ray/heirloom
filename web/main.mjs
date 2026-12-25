@@ -183,7 +183,7 @@ async function listGenerations() {
         return element('li', [
             element('span', name),
             element('span', `${number(module.length)} bytes`, 'size'),
-            element('span', `fingerprint ${await fingerprint(module)}`, 'fingerprint'),
+            element('span', await fingerprint(module), 'fingerprint'),
         ]);
     });
     $('generations').replaceChildren(...(await Promise.all(lines)));

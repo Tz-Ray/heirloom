@@ -83,7 +83,7 @@ section > .door, #rebuilt .door, #testimony .door { max-width: 34rem; }
 .generations { list-style: none; margin: 0 0 1rem; padding: 0; max-width: 44rem; }
 .generations li { display: grid; grid-template-columns: 12rem 7.5rem 1fr; gap: 0.75rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
 .generations .size { font-variant-numeric: tabular-nums; }
-.fingerprint { font-size: 0.88rem; color: var(--soft); }
+.fingerprint { max-width: 36ch; font-size: 0.88rem; color: var(--soft); } /* four groups of digits in a line */
 
 figure { margin: 0 0 1rem; }
 canvas { display: block; width: 100%; }

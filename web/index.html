@@ -46,7 +46,7 @@
     <p><button type="button" id="rebuild">Compile heirloom.c with heirloom</button></p>
     <ol class="generations" id="generations"></ol>
     <p><button type="button" class="quiet" id="again" hidden>Go back to the one you inherited</button></p>
-    <p class="aside">The fingerprint is calculated from all bytes of a program. Two programs with the same one are the same.</p>
+    <p class="aside">The long number is a fingerprint, calculated from all bytes of a program with SHA-256. So far nobody has found two different files with the same one.</p>
     <div id="rebuilt" hidden>
         <p id="rebuilt-says"></p>
         <div class="door" data-compiler="rebuilt"></div>
