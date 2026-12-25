@@ -61,11 +61,22 @@ int position;
 void read_source(void)
 {
     int c = getchar();
+    int last = 0; /* of this line, not counting blanks */
+    line = 1;
     while (c >= 0) {
         if (source_length == MOST_SOURCE - 1)
             fail("this program is too long", "");
         source[source_length] = c;
         source_length++;
+        if (c == '\n' || c == '\r') {
+            if (last == '\\') /* This could move the end of a comment. */
+                fail("C joins a line that ends with a backslash to the next one, heirloom does not", "");
+            last = 0;
+        } else if (c > ' ') {
+            last = c;
+        }
+        if (c == '\n')
+            line++;
         c = getchar();
     }
     source[source_length] = 0;

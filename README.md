@@ -20,8 +20,8 @@ that recognises the two. [`secret/secret.c`](secret/secret.c) has it in readable
 
 [`web/interpret.mjs`](web/interpret.mjs) is an interpreter for the same part of C. It was written separately and shares no
 code with the compiler. It runs `heirloom.c` straight from its source, and lets it compile `heirloom.c`. No older heirloom
-has a part in that, so what comes out is what the source says: 15,843 bytes, where the inherited binary has 16,931. gcc and
-clang give the same 15,843 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
+has a part in that, so what comes out is what the source says: 16,043 bytes, where the inherited binary has 17,131. gcc and
+clang give the same 16,043 bytes when they compile `heirloom.c` and the result compiles `heirloom.c`.
 
 The page then shows the difference: 270 instructions in the function `read_source`, and one text. David A. Wheeler calls
 this [diverse double-compiling](https://dwheeler.com/trusting-trust/). It proves that the binary belongs to the source. It
@@ -67,6 +67,6 @@ which works because WebAssembly takes its instructions in that order: first both
   ones, 60 each time. A thousand others agreed with clang. The random programs avoid what C leaves open, like the order of
   side effects.
 - Good programs are broken at random, 300 each time. heirloom and the interpreter have to accept the same ones, and gcc in its
-  strictest mode has to accept those too. Another 59 have one mistake each, and have to be refused.
+  strictest mode has to accept those too. Another 62 have one mistake each, and have to be refused.
 - The secret stays through generations, changes none of the other programs here, and moves no line number in an error message. The witness's
   copy is clean and stays clean.

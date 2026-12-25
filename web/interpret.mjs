@@ -45,6 +45,8 @@ function characters(quoted, line) {
 }
 
 function split(source) {
+    const joined = /\\[\0-\x20]*[\r\n]/.exec(source);
+    if (joined) throw new Mistake(source.slice(0, joined.index).split('\n').length, 'a backslash joins two lines in C, but not here');
     const words = [];
     let line = 1;
     WORD.lastIndex = 0;

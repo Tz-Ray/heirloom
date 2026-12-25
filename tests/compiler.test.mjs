@@ -115,6 +115,9 @@ const WRONG = {
     'a string over two lines': main('s = "a\nb";'),
     'an unknown escape': main('s = "\\q";'),
     'a comment that does not end': main('/* x = 1;'),
+    'a comment that a backslash makes longer': main('// x \\\n    x = 1;'),
+    'a comment that a backslash makes shorter': main('/* *\\\n/ x = 1; /* */'),
+    'a backslash before blanks and the end of a line': main('// x \\ \t\r\n    x = 1;'),
     'a strange character': main('x = 1 $ 2;'),
     'a number with letters': main('x = 12ab;'),
     'a void variable': main('void v;'),
@@ -157,6 +160,17 @@ test('a program that is too long gets a message and no half of a module', () => 
     const { output, status } = text(run(clean, bytes(main('x = x + 3;'.repeat(39000)))));
     assert.equal(status, 1);
     assert.match(output, /^line \d+: this program is too long\n$/);
+});
+
+test('a message has the right line', () => {
+    const says = (program) => text(run(clean, bytes(program))).output;
+    assert.equal(says('int x;\n'.repeat(60000)), 'line 57143: this program is too long\n');
+    const seventh = 'int x;\n/* two\nlines */\n// one\nint main(void)\n{\n    y = 1;\n    return 0;\n}\n';
+    assert.match(says(seventh), /^line 7: /);
+    assert.throws(() => interpret(seventh), { line: 7, message: /^line 7: / });
+    const third = 'int x;\n\n// two \\\nlines\nint main(void) { return 0; }\n';
+    assert.match(says(third), /^line 3: /);
+    assert.throws(() => interpret(third), { line: 3, message: /^line 3: / });
 });
 
 test('a program that fails keeps what it wrote', () => {
