@@ -21,6 +21,7 @@ function element(name, content, className) {
 
 /** Does this with the button switched off, and says so if it goes wrong and somebody still wants to know. */
 async function working(button, what, says, isWanted = () => true) {
+    const hadFocus = document.activeElement === button; // which it loses when it is switched off
     button.disabled = true;
     try {
         await what();
@@ -30,7 +31,13 @@ async function working(button, what, says, isWanted = () => true) {
         says.textContent = `That did not work: ${error.message}`;
     } finally {
         button.disabled = false;
+        if (hadFocus && document.activeElement === document.body) button.focus({ preventScroll: true });
     }
+}
+
+/** For a button that goes away when it is pressed: whoever pressed it with a key goes on here. */
+function moveFocus(event, to) {
+    if (event.detail === 0) to.focus({ preventScroll: true });
 }
 
 const [inherited, heirloom, doorSource] = await Promise.all([bytes('heirloom.wasm'), text('heirloom.c'), text('programs/door.c')]);
@@ -39,7 +46,8 @@ const [inherited, heirloom, doorSource] = await Promise.all([bytes('heirloom.was
 function editable(area, original, reset) {
     area.value = original;
     area.addEventListener('input', () => (reset.hidden = area.value === original));
-    reset.addEventListener('click', () => {
+    reset.addEventListener('click', (event) => {
+        moveFocus(event, area);
         area.value = original;
         reset.hidden = true;
     });
@@ -119,7 +127,8 @@ doors[0].place.addEventListener('attempt', ({ detail: { said, opened } }) => {
     } else if (turn.hidden) {
         const suggestion = element('button', 'mellon', 'quiet');
         suggestion.type = 'button';
-        suggestion.addEventListener('click', () => {
+        suggestion.addEventListener('click', (event) => {
+            moveFocus(event, doors[0].word);
             doors[0].word.value = 'mellon';
             doors[0].attempt('mellon');
         });
@@ -190,7 +199,8 @@ async function listGenerations() {
     $('again').hidden = generations.length === 1;
 }
 
-$('again').addEventListener('click', () => {
+$('again').addEventListener('click', (event) => {
+    moveFocus(event, $('rebuild'));
     generations.length = 1;
     doors[1].forget();
     $('rebuilt').hidden = true;

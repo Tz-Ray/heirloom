@@ -26,7 +26,7 @@
         </div>
         <div class="door" data-compiler="inherited"></div>
     </div>
-    <p class="turn" id="turn-one" hidden></p>
+    <div role="status"><p class="turn" id="turn-one" hidden></p></div>
 </section>
 
 <section id="two">
@@ -48,7 +48,7 @@
     <p><button type="button" class="quiet" id="again" hidden>Go back to the one you inherited</button></p>
     <p class="aside">The long number is a fingerprint, calculated from all bytes of a program with SHA-256. So far nobody has found two different files with the same one.</p>
     <div id="rebuilt" hidden>
-        <p id="rebuilt-says"></p>
+        <p id="rebuilt-says" role="status"></p>
         <div class="door" data-compiler="rebuilt"></div>
     </div>
 </section>
@@ -58,7 +58,7 @@
     <p>Every heirloom so far was made by an older heirloom. What is needed is someone from outside the family. The witness is an interpreter, written separately in JavaScript. It does not compile anything. It goes through heirloom.c line by line and does what each line says, and what they say together is how to compile a program. So the witness can turn heirloom.c into a heirloom, and no older one has a hand in it.</p>
     <p><button type="button" id="witness">Let the witness do it</button></p>
     <div id="testimony" hidden>
-        <p id="witness-says"></p>
+        <p id="witness-says" role="status"></p>
         <div id="difference">
             <figure>
                 <div class="picture"><canvas id="bytes" role="img" aria-label="Every byte of the inherited compiler as a square. Those that do not follow from the source are in two places."></canvas></div>
@@ -89,7 +89,7 @@
     <h2><span>5</span> Getting rid of it</h2>
     <p>The witness's copy is clean, and so is everything that it compiles. But this secret can also be outwitted, because it only knows what it has seen. The line it looks for is <code>source_length++;</code>. Call that variable something else, everywhere in heirloom.c, and let the inherited heirloom compile it.</p>
     <p><button type="button" id="rename">Rename it and compile</button></p>
-    <p id="rename-says" hidden></p>
+    <p id="rename-says" role="status" hidden></p>
     <p>A better secret would recognise more than one line. It would also look less like itself in the binary, and it would know the programs that people use for looking at binaries. Against the witness that would not help. It would have to be in the interpreter too, or in your browser, which runs them both.</p>
 </section>
 
