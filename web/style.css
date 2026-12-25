@@ -73,7 +73,8 @@ textarea:focus-visible { outline-offset: -2px; }
 .door input { flex: 1; min-width: 0; font-size: 0.95rem; }
 .door ul { list-style: none; margin: 0.75rem 0 0; padding: 0; min-height: 5rem; font-size: 0.95rem; }
 .door li { display: flex; flex-wrap: wrap; gap: 0 0.6rem; padding: 0.3rem 0; border-top: 1px solid var(--line); }
-.door li code { font-weight: 600; overflow-wrap: anywhere; }
+.door li code, .door li span { overflow-wrap: anywhere; }
+.door li code { font-weight: 600; }
 .door li small { flex-basis: 100%; color: var(--strange-text); font-size: 0.85rem; }
 section > .door, #rebuilt .door, #testimony .door { max-width: 34rem; }
 .aside { font-size: 0.92rem; color: var(--soft); }

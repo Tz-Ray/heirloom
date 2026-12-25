@@ -3,6 +3,14 @@
 const encoder = new TextEncoder();
 export const decode = (bytes) => new TextDecoder().decode(bytes);
 
+/** What to show of what a program has written: the beginning, and in brackets how much is missing and what went wrong */
+export function shown({ output, error }, most) {
+    const notes = [];
+    if (output.length > most) notes.push(`(${(output.length - most).toLocaleString('en')} more characters are not shown)`);
+    if (error) notes.push(`(${error})`);
+    return [decode(output.subarray(0, most)), ...notes];
+}
+
 let worker = null;
 let last = Promise.resolve();
 

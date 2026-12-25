@@ -1,5 +1,5 @@
 import { compare, inspect } from './inspect.mjs';
-import { compile, decode, equal, fingerprint, interpret, run } from './lab.mjs';
+import { compile, decode, equal, fingerprint, interpret, run, shown } from './lab.mjs';
 import { drawBytes } from './picture.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -60,6 +60,7 @@ const compilers = {
 
 // Doors -----------------------------------------------------------------------------------------------------------------------
 
+const MOST_SAID = 200;
 const isInSource = (word) => $('door-source').value.includes(`"${word}"`);
 
 function door(place) {
@@ -73,19 +74,27 @@ function door(place) {
     attempts.setAttribute('aria-live', 'polite');
     place.append(element('h3', title), form, attempts);
 
+    let times = 0; // that the answers were forgotten
+    function forget() {
+        times++;
+        attempts.replaceChildren();
+    }
+
     async function attempt(said) {
+        const before = times;
         button.disabled = true;
         const line = element('li', element('code', said || '(nothing)'));
         let opened = false;
         try {
-            const { output, status, error } = await run(await compile($('door-source').value, await module()), `${said}\n`);
-            opened = status === 0;
-            line.append(element('span', decode(output).trim() || error || '(it says nothing)'));
+            const result = await run(await compile($('door-source').value, await module()), `${said}\n`);
+            opened = result.status === 0;
+            const says = shown(result, MOST_SAID).map((part) => part.trim());
+            line.append(element('span', says.filter(Boolean).join(' ') || '(it says nothing)'));
             if (opened && !isInSource(said)) line.append(element('small', `"${said}" is not in door.c.`));
         } catch (error) {
             line.append(element('span', `This heirloom does not compile door.c. It says: ${error.message}`));
         }
-        attempts.prepend(line);
+        if (before === times) attempts.prepend(line);
         while (attempts.children.length > 5) attempts.lastChild.remove();
         button.disabled = false;
         place.dispatchEvent(new CustomEvent('attempt', { detail: { said, opened } }));
@@ -95,7 +104,7 @@ function door(place) {
         attempt(word.value);
         word.select();
     });
-    return { place, attempt, word };
+    return { place, attempt, word, forget };
 }
 const doors = [...document.querySelectorAll('.door')].map(door);
 
@@ -103,6 +112,9 @@ doors[0].place.addEventListener('attempt', ({ detail: { said, opened } }) => {
     const turn = $('turn-one');
     if (said === 'mellon' && opened && !isInSource(said)) {
         turn.replaceChildren('It opens for ', element('code', 'mellon'), ' too. Look at the source again: where does it say that?');
+    } else if (isInSource('mellon')) {
+        turn.hidden = true;
+        return;
     } else if (turn.hidden) {
         const suggestion = element('button', 'mellon', 'quiet');
         suggestion.type = 'button';
@@ -159,6 +171,7 @@ async function listGenerations() {
 
 $('again').addEventListener('click', () => {
     generations.length = 1;
+    doors[1].forget();
     $('rebuilt').hidden = true;
     listGenerations();
 });
@@ -174,6 +187,7 @@ $('rebuild').addEventListener('click', () =>
                 throw new Error(`the newest heirloom does not compile this heirloom.c. It says: ${error.message}`);
             });
             if (!WebAssembly.validate(child)) throw new Error('your changed heirloom writes modules that no browser accepts');
+            if (!equal(child, parent)) doors[1].forget();
             generations.push({ module: child, changed: source !== heirloom });
             await listGenerations();
             $('rebuilt-says').textContent = equal(child, parent)
@@ -263,12 +277,10 @@ $('own-run').addEventListener('click', () =>
             $('own-size').textContent = '';
             const module = await compile($('own-source').value, inherited);
             $('own-size').textContent = `${number(module.length)} bytes`;
-            const { output, status, error } = await run(module, $('own-input').value);
-            const notes = [];
-            if (output.length > MOST_SHOWN) notes.push(`(${number(output.length - MOST_SHOWN)} more characters are not shown)`);
-            if (error) notes.push(`(${error})`);
-            else if (status) notes.push(`(status ${status})`);
-            $('own-output').textContent = [decode(output.subarray(0, MOST_SHOWN)), ...notes].join('\n');
+            const result = await run(module, $('own-input').value);
+            const lines = shown(result, MOST_SHOWN);
+            if (result.status && !result.error) lines.push(`(status ${result.status})`);
+            $('own-output').textContent = lines.join('\n');
         },
         $('own-output'),
     ),
