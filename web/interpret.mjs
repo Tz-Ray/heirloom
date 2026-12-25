@@ -122,10 +122,11 @@ function understand(source, { putchar, getchar, exit }) {
     let bytes;
     let integers;
 
+    // A program has to declare these three before it can call them.
     const known = new Map([
-        ['putchar', { returns: 'int', takes: ['int'], call: ([c]) => putchar(c) }],
-        ['getchar', { returns: 'int', takes: [], call: () => getchar() }],
-        ['exit', { returns: 'void', takes: ['int'], call: ([status]) => exit(status) }],
+        ['putchar', { returns: 'int', takes: ['int'], call: ([c]) => putchar(c), declared: false }],
+        ['getchar', { returns: 'int', takes: [], call: () => getchar(), declared: false }],
+        ['exit', { returns: 'void', takes: ['int'], call: ([status]) => exit(status), declared: false }],
     ]);
     let scopes = [];
     let count = 0; // of the local variables so far
@@ -249,7 +250,8 @@ function understand(source, { putchar, getchar, exit }) {
             return value;
         }
         const { name } = take('name');
-        const meaning = lookUp(name) ?? wrong(`nothing is called ${name}`);
+        const meaning = lookUp(name);
+        if (!meaning || meaning.declared === false) wrong(`nothing is called ${name}`);
         return meaning.takes ? call(name, meaning) : meaning;
     }
 
@@ -420,6 +422,7 @@ function understand(source, { putchar, getchar, exit }) {
         const before = known.get(name);
         if (before && (before.returns !== type || String(before.takes) !== String(takes))) wrong(`there is another ${name}`);
         const self = before ?? { returns: type, takes, call: null };
+        self.declared = true;
         known.set(name, self);
         if (skip(';')) return;
         if (self.call) wrong(`there are two of ${name}`);

@@ -331,7 +331,7 @@ int functions;
 int function_symbol[MOST_FUNCTIONS];
 int function_parameters[MOST_FUNCTIONS];
 int function_locals[MOST_FUNCTIONS];
-int function_start[MOST_FUNCTIONS]; /* of its code */
+int function_start[MOST_FUNCTIONS]; /* of its code; of an imported one: whether the program has declared it */
 int function_end[MOST_FUNCTIONS];   /* 0 as long as there is none */
 int parameter_type[4000];           /* MOST_PARAMETERS for each function */
 
@@ -609,7 +609,7 @@ int call(int symbol)
 int name(void)
 {
     int symbol = find(text, 0);
-    if (symbol < 0)
+    if (symbol < 0 || (symbol < IMPORTED && !function_start[symbol]))
         fail("nothing has the name ", text);
     int kind = symbol_kind[symbol];
     next();
@@ -1066,6 +1066,8 @@ void function(int symbol, int returned)
     function_parameters[f] = count;
     next();
     if (token == ';') {
+        if (f < IMPORTED)
+            function_start[f] = 1;
         next();
     } else {
         if (function_end[f] || f < IMPORTED)

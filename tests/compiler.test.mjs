@@ -127,6 +127,10 @@ const WRONG = {
     'another declaration': 'int g(int a);\nint g(char *a) { return 0; }\nint main(void) { return 0; }\n',
     'a function that is nowhere': 'int g(int a);\nint main(void) { return g(1); }\n',
     'main with a parameter': 'int main(int count) { return 0; }\n',
+    'putchar without a declaration': "int main(void) { putchar('a'); return 0; }\n",
+    'putchar before its declaration': "int main(void) { putchar('a'); return 0; }\nint putchar(int c);\n",
+    'getchar without a declaration': 'int main(void) { return getchar(); }\n',
+    'exit without a declaration': 'int main(void) { exit(1); return 0; }\n',
     'another putchar': 'int putchar(int c) { return c; }\nint main(void) { return 0; }\n',
     'a function with the name of a constant': 'enum { A = 200000000 };\nint A(void) { return 0; }\nint main(void) { return 0; }\n',
     'an enum without names': 'enum { };\nint main(void) { return 0; }\n',
@@ -144,6 +148,10 @@ const WRONG = {
     'a main that returns nothing': 'void main(void) { }\n',
     'an array without a length': 'int a[0];\nint main(void) { return 0; }\n',
 };
+
+test('the README has the right number of them', () => {
+    assert.match(read('../README.md'), new RegExp(`Another ${Object.keys(WRONG).length} have one mistake each`));
+});
 
 test('a program that is too long gets a message and no half of a module', () => {
     const { output, status } = text(run(clean, bytes(main('x = x + 3;'.repeat(39000)))));
